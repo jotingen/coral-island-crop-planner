@@ -19,10 +19,14 @@
       while (!cond() && Date.now() < end) await wait(20);
     };
     const errors = [];
+    let restore = () => {};
 
     async function run() {
       const frame = document.getElementById('app');
       let w = frame.contentWindow;
+      // Keep the user's own autosave/saves if this page is opened in their everyday browser.
+      const backup = Object.fromEntries(Object.keys(w.localStorage).map((k) => [k, w.localStorage.getItem(k)]));
+      restore = () => { const ls = frame.contentWindow.localStorage; ls.clear(); for (const [k, v] of Object.entries(backup)) ls.setItem(k, v); };
       w.localStorage.clear();
       w.location.reload();
       await new Promise((r) => frame.addEventListener('load', r, { once: true }));
@@ -50,11 +54,12 @@
       check('add form adds planting', planRows() === 2, '');
       check('hot pepper appears in summer and fall calendars', doc.querySelectorAll('#calendar table.cal').length === 3, `${doc.querySelectorAll('#calendar table.cal').length}`);
 
-      // Farm: sprinklers with one crop per season.
-      $('#farmAddType').value = 'III';
-      $('#farmAddCount').value = '2';
-      $('#btnFarmAdd').click();
-      check('add 2 sprinklers', doc.querySelectorAll('#farmList .sprinkler').length === 2, '');
+      // Farm: sprinklers in grid groups, one crop per season.
+      const setGrp = (i, field, v) => { const el = doc.querySelectorAll('#farmGroups [data-group]')[i].querySelector(`[data-group-field="${field}"]`); el.value = v; fire(el, 'change'); };
+      setGrp(0, 'type', 'III');
+      setGrp(0, 'cols', '2');
+      check('grid 2x1 makes A1 and B1', [...doc.querySelectorAll('#farmList .sp-label')].map((x) => x.textContent).join() === 'A1,B1', '');
+      check('map draws one cell per sprinkler', doc.querySelectorAll('#farmMap .m-cell').length === 2, '');
       doc.querySelector('#farmList .sprinkler [data-sp-action="bestAll"]').click();
       const sp1 = () => doc.querySelector('#farmList .sprinkler');
       const cropOf = (season) => { const s = sp1().querySelector(`select[data-sp-field="cropId"][data-season="${season}"]`); return s && s.value; };
@@ -62,13 +67,22 @@
       check('best spring finisher is potato', sp1().querySelector('select[data-sp-field="fillerId"]').value === 'potato', '');
       const slotTexts = () => [...sp1().querySelectorAll('.slots')[0].querySelectorAll('.slot')].map((s) => s.textContent.trim());
       check('spring SFH slots left to right', slotTexts().join('|') === '1 160 Cauliflower seeds|2 80 Potato seeds', slotTexts().join('|'));
+      const a1 = () => doc.querySelector('#farmMap .m-cell').textContent;
+      check('map cell shows crop, slots and switch day', /A1/.test(a1()) && /Cauliflower/.test(a1()) && /160 Cauliflower seeds/.test(a1()) && /Day 21: slot 2 → Potato/.test(a1()), a1());
       check('hot pepper carries summer into fall', cropOf('summer') === 'hot-pepper' && !cropOf('fall') && /from Summer/.test(sp1().textContent), `${cropOf('summer')} ${cropOf('fall')}`);
+      doc.querySelector('[data-map-view="summer"]').click();
+      check('map summer shows leave planted', /Leave planted → Fall/.test(a1()), a1());
+      doc.querySelector('[data-map-view="fall"]').click();
+      check('map fall shows carried crop', /Hot pepper/.test(a1()) && /Keep from Summer/.test(a1()), a1());
+      doc.querySelector('[data-map-view="year"]').click();
+      check('map year view lists seasons', /Sp Cauliflower → Potato/.test(a1()) && /Fa ↳ Hot pepper/.test(a1()), a1());
+      doc.querySelector('[data-map-view="spring"]').click();
       const tilesIn = sp1().querySelector('input[data-sp-field="tiles"]');
       tilesIn.value = '76'; fire(tilesIn, 'change');
       check('tiles edit updates load', /152 Cauliflower seeds/.test(sp1().textContent), '');
       check('farm autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers[0].tiles === 76, '');
-      doc.querySelectorAll('#farmList .sprinkler')[1].querySelector('[data-sp-action="delete"]').click();
-      check('delete sprinkler', doc.querySelectorAll('#farmList .sprinkler').length === 1, '');
+      setGrp(0, 'cols', '1');
+      check('shrinking grid removes sprinkler', doc.querySelectorAll('#farmList .sprinkler').length === 1, '');
 
       $('#planName').value = 'Test plan'; fire($('#planName'), 'change');
       $('#btnSave').click();
@@ -133,9 +147,12 @@
       check('delete removes save', !JSON.parse(w.localStorage.getItem('coralIslandPlanner.saves'))['Test plan'], '');
 
       // Auto-plan: every crop at least once per season, best crop on the rest.
-      const autoBuild = (III, II, I, cover) => {
-        $('#autoIII').value = III; $('#autoII').value = II; $('#autoI').value = I;
-        $('#autoCover').checked = cover; $('#autoGoal').value = 'profit';
+      const autoBuild = (cols, rows, cover) => {
+        setGrp(0, 'type', 'III');
+        setGrp(0, 'cols', cols);
+        setGrp(0, 'rows', rows);
+        $('#autoCover').checked = cover; fire($('#autoCover'), 'change');
+        $('#autoGoal').value = 'profit'; fire($('#autoGoal'), 'change');
         $('#btnAutoPlan').click();
       };
       const cropsIn = (season) => [...doc.querySelectorAll('#farmList .sprinkler')].map((b) => {
@@ -143,26 +160,54 @@
         return s ? s.value : 'cont';
       });
       const guideCard = (season) => [...doc.querySelectorAll('.guide-season')].find((c) => c.querySelector('h4').textContent === season).textContent;
-      autoBuild(2, 0, 6, true);
+      autoBuild(4, 2, true);
       const spring = cropsIn('spring');
-      check('auto-plan builds sprinklers', spring.length === 8, `${spring.length}`);
+      check('auto-plan fills 4x2 grid', spring.length === 8 && doc.querySelectorAll('#farmMap .m-cell').length === 8, `${spring.length}`);
       check('auto-plan grows every spring crop', ['carrot', 'cauliflower', 'daisy', 'peony', 'potato', 'turnip'].every((c) => spring.includes(c)), spring.join());
-      check('auto-plan puts best crop on large sprinklers', spring[0] === 'cauliflower' && spring[1] === 'cauliflower', spring.join());
+      check('auto-plan puts best crop from A1', spring[0] === 'cauliflower' && spring[1] === 'cauliflower' && spring[7] !== 'cauliflower', spring.join());
       check('guide shows carry into fall', /carries into Fall/.test(guideCard('Summer')) && /Keep Hot pepper from Summer/.test(guideCard('Fall')), '');
       check('guide shows finisher switch day', /Day 21.*plants Potato from slot 2/.test(guideCard('Spring')), '');
       check('guide lists SFH slots per sprinkler', /SFH slots, left to right.*1 160 Cauliflower seeds\s*2 80 Potato seeds/.test(guideCard('Spring')), guideCard('Spring').slice(0, 200));
+      check('guide names sprinklers by grid position', /\(A1, B1, C1\)/.test(guideCard('Spring')), guideCard('Spring').slice(0, 200));
       check('guide: nothing missing when covered', !/Not grown/.test(guideCard('Spring')), '');
-      autoBuild(1, 0, 0, false);
+
+      // Two groups: 3x3 of Sprinkler III and 4x2 of Sprinkler II.
+      setGrp(0, 'cols', 3); setGrp(0, 'rows', 3);
+      $('#btnAddGroup').click();
+      setGrp(1, 'type', 'II'); setGrp(1, 'cols', 4); setGrp(1, 'rows', 2);
+      const labels = [...doc.querySelectorAll('#farmList .sp-label')].map((x) => x.textContent);
+      check('groups label sprinklers with group number', labels.length === 17 && labels[0] === '1-A1' && labels[16] === '2-D2', labels.join());
+      check('map draws one grid per group', doc.querySelectorAll('#farmMap .farm-map').length === 2 && doc.querySelectorAll('#farmMap .farm-map')[1].querySelectorAll('.m-cell').length === 8, '');
+      $('#btnAutoPlan').click();
+      const sp2 = cropsIn('spring');
+      check('auto-plan keeps large group on best crop', sp2.slice(0, 9).every((c) => c === 'cauliflower'), sp2.join());
+      check('auto-plan puts must-grow crops on small group', ['carrot', 'daisy', 'peony', 'potato', 'turnip'].every((c) => sp2.slice(9).includes(c)), sp2.join());
+      const saved = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm;
+      check('groups autosaved', saved.groups.length === 2 && saved.groups[1].cols === 4 && saved.groups[1].type === 'II', JSON.stringify(saved.groups));
+      doc.querySelectorAll('#farmGroups [data-group-remove]')[1].click();
+      check('remove group', doc.querySelectorAll('#farmList .sprinkler').length === 9 && doc.querySelector('#farmList .sp-label').textContent === 'A1', '');
+
+      autoBuild(1, 1, false);
       check('auto-plan without coverage uses best crop', cropsIn('spring')[0] === 'cauliflower' && /Not grown/.test(guideCard('Spring')), '');
-      autoBuild(1, 0, 1, true);
+      autoBuild(2, 1, true);
       check('auto-plan reports too few sprinklers', /left out/.test($('#status').textContent), $('#status').textContent);
-      check('auto settings autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.auto.counts.I === 1, '');
+
+      // Older saves without grid positions are laid out in a near-square grid.
+      const legacy = { app: 'coral-island-crop-planner', version: 1, name: 'Old', farm: { sprinklers: [1, 2, 3, 4, 5].map(() => ({ type: 'II', tiles: 24, seasons: { spring: { cropId: 'potato' } } })) } };
+      const dtL = new w.DataTransfer();
+      dtL.items.add(new w.File([JSON.stringify(legacy)], 'old.json', { type: 'application/json' }));
+      $('#fileImport').files = dtL.files;
+      fire($('#fileImport'), 'change');
+      await waitFor(() => $('#planName').value === 'Old');
+      const g0 = (f) => doc.querySelector(`#farmGroups [data-group-field="${f}"]`).value;
+      check('legacy sprinkler list becomes 3x2 grid', g0('cols') === '3' && g0('rows') === '2' && doc.querySelectorAll('#farmMap .m-cell').length === 6 && cropsIn('spring').filter((c) => c === 'potato').length === 5, `${g0('cols')}x${g0('rows')}`);
 
       check('no page errors', errors.length === 0, errors.join('; '));
       w.localStorage.clear();
     }
 
     run().catch((e) => check('test run threw', false, e && e.stack || String(e))).finally(() => {
+      try { restore(); } catch (e) { /* ignore */ }
       const failed = results.filter((r) => !r.ok);
       out.textContent = `${failed.length ? 'FAIL' : 'PASS'} ${results.length - failed.length}/${results.length}\n` +
         failed.map((r) => `  x ${r.name}: ${r.detail}`).join('\n');

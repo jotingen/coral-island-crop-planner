@@ -6,13 +6,16 @@ A browser-only planner for Coral Island crops and fertilizer. No server, install
 
 Open `index.html` in your browser by double-clicking it.
 
-- **My farm**: add your sprinklers (I/II/III water 8/24/80 tiles; Lumina sprinklers are the same) and give each one a crop and fertilizer per season. **Best** picks the most profitable crop for a season at your town rank, and **Best for all seasons** fills the whole year.
+- **My farm**: describe your sprinklers as one or more **groups**. Each group is a rectangle (columns × rows) of one sprinkler type, for example a 3×3 of Sprinkler III plus a 4×2 of Sprinkler II. Sprinklers I/II/III water 8/24/80 tiles; Lumina sprinklers are the same.
+  - Sprinklers are named by position: column letter + row number (B3 = 2nd column, 3rd row). With several groups the group number comes first (2-B3).
+  - **Farm map** draws each group as a grid. Pick a season to see each sprinkler's crop, its SFH slots left to right, harvest days, finisher switch day, what carries over, and profit. **Year** shows all four seasons per sprinkler. Click a sprinkler to edit it in **Sprinkler details**.
+  - In Sprinkler details, give a sprinkler a crop and fertilizer per season. **Best** picks the most profitable crop for a season at your town rank, and **Best for all seasons** fills the whole year.
   - Multi-season crops such as Hot pepper carry into the next season automatically.
   - **Last days of season**: when a single-harvest crop's last cycle ends before day 28, the planner lists faster crops that can still mature in the remaining days, with the best one marked.
   - **Load for season** shows how many seeds and fertilizers to put in the sprinkler. With **Auto SFH**, put exactly that many main seeds in the leftmost slot and the finisher seeds in a later slot. The SFH uses the leftmost in-season seeds first, so it switches over by itself when the main seeds run out.
   - Auto SFH replants and fertilizes every fresh seed, so SFH sprinklers always replant and re-apply fertilizer. Sprinklers without SFH follow the global settings.
-  - **Auto-plan my farm**: enter how many of each sprinkler you have and click **Build plan**.
-    - With **Grow every crop each season** on, every crop available at your rank gets at least one sprinkler each season. A crop still growing from last season counts. These go on your smallest sprinklers; every other sprinkler gets the best crop. If you don't have enough sprinklers, the lowest earners are left out and listed as "Not grown".
+  - **Auto-plan crops** fills every sprinkler in every group.
+    - With **Grow every crop each season** on, every crop available at your rank gets at least one sprinkler each season. A crop still growing from last season counts. These go on your smallest sprinklers, starting from the far end of the last group; every other sprinkler gets the best crop, in a block from A1. If you don't have enough sprinklers, the lowest earners are left out and listed as "Not grown".
     - **Goal**: *Most gold* ranks crops by profit per season. *Gold per visit* divides by the days you must act: one load per crop with SFH, every plant and harvest day without it.
   - **Season guide** lists, for each season:
     - what to keep from last season;
@@ -20,7 +23,7 @@ Open `index.html` in your browser by double-clicking it.
     - finisher switch days;
     - what to leave planted on day 28 because it carries into the next season;
     - idle sprinklers and crops not grown.
-  - The SFH finisher trick only works if exactly that many tiles get planted. If in doubt, add the finisher seeds on the switch day instead.
+  - All tiles under a sprinkler are assumed planted, so the SFH finisher trick works with exact seed counts.
 - **Compare crops**: choose a season, planting day, tile count and fertilizer to rank the crops by profit. Click a column to sort it. Use **+ Plan** to add a crop to your plan.
 - **My plan**: add and edit plantings, see totals, and check the calendar. Set **Farm tiles** to highlight days that use more tiles than you have.
 - **Fertilizer & data**: set fertilizer costs and Flash speed estimates, and see the quality price multipliers.
@@ -63,6 +66,6 @@ powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1
 ```
 
 - `tests/tests.html` checks the calculations against the wiki's published harvest counts and profit-per-day values.
-- `tests/app-smoke.html` drives the real page through compare, plan, save, load, new, export and import.
+- `tests/app-smoke.html` drives the real page through compare, plan, farm groups and map, auto-plan, save, load, new, export and import. It restores your browser's saved plans when it finishes.
 
 You can also open either file in a browser to see the results.
