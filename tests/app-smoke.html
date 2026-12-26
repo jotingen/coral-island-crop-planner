@@ -273,10 +273,12 @@
       const prodS = produceOf();
       check('min yield mode meets silver minimum', /Plan built for 16/.test($('#status').textContent) && Object.values(prodS).every((c) => c.every((x) => !x.low)) && prodS.Daisy[0].v[3] >= 200, $('#status').textContent + JSON.stringify(prodS));
       check('five quality minimums saved', Object.keys(JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.auto.min).join() === 'basic,bronze,silver,gold,osmium', '');
-      setMode('oneEach'); $('#btnAutoPlan').click();
+      setMode('oneEach'); $('#autoCover').checked = false; fire($('#autoCover'), 'change'); $('#btnAutoPlan').click();
       const prod1 = produceOf();
-      check('one-of-every-quality mode gives each crop one of each quality', doc.querySelector('#minYieldOpts').hidden && /Plan built for 16/.test($('#status').textContent)
-        && Object.values(prod1).every((c) => c.every((x) => !x.v[0] || x.v.slice(1).every((n) => n >= 1))), $('#status').textContent + JSON.stringify(prod1));
+      const yearSeasons = Object.values(prod1).map((c) => c.filter((x) => x.v[0] > 0).length);
+      check('every-crop-once mode grows each crop in some season', doc.querySelector('#minYieldOpts').hidden && Object.keys(prod1).length >= 16 && yearSeasons.every((n) => n >= 1)
+        && yearSeasons.some((n) => n < 4), $('#status').textContent + JSON.stringify(Object.keys(prod1)));
+      $('#autoCover').checked = true; fire($('#autoCover'), 'change');
       setMin('silver', 0); setMode('profit'); $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
 
       const fundText = (cls) => [...doc.querySelectorAll(`tr.${cls} td`)].map((td) => td.textContent.trim());

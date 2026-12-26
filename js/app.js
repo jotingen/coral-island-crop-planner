@@ -74,8 +74,7 @@
   const SAFE_Z = 1.645;
   const safeMin = (m) => (m > 0 ? Math.ceil(Math.max(m * 1.1, (SAFE_Z / 2 + Math.sqrt((SAFE_Z * SAFE_Z) / 4 + m)) ** 2) - 1e-9) : 0);
   const safeRev = (rev, v) => Math.max(0, Math.min(rev * 0.95, rev - SAFE_Z * Math.sqrt(v || 0)));
-  // 'oneEach': every crop gets at least one expected item of each quality it can reach, each season.
-  const minsOf = (a) => [0].concat(MIN_KEYS.map((k) => (a.goal === 'minYield' ? a.min[k] : a.goal === 'oneEach' ? 1 : 0)));
+  const minsOf = (a) => [0].concat(MIN_KEYS.map((k) => (a.goal === 'minYield' ? a.min[k] : 0)));
 
   // 'running': the farm has run for years (steady-state year). 'fresh': nothing is in the ground
   // before `season` day `day` (new farm or rebuilt layout), so nothing carries into that season.
@@ -554,7 +553,8 @@
   // - Grow every crop: each crop not already growing gets one sprinkler.
   // - Most gold with minimum yields: each crop gets sprinklers until its expected produce this season
   //   (including crops carried over) reaches the minimums.
-  // - One of every quality: the same with a minimum of 1 for each quality.
+  // - Every crop once a year: each crop not grown yet this year gets one sprinkler, crops with no later
+  //   season to grow in first.
   // - Even produce: every free sprinkler goes to the crop with the fewest expected items so far.
   // - Otherwise the rest get the best crop.
   // Picks are then mirrored left to right in each group where counts allow (mirrorPicks). Multi-season crops block later seasons, so when crops are
@@ -645,6 +645,7 @@
     const busy = new Map(); // sprinkler id -> { seasons, cropId, pick } for carried crops
     const skipped = {};
     const short = {};
+    const grownYear = new Set(); // crops grown so far this year (for 'oneEach')
     const candsBy = {};
     const seq = planOrder();
     for (const season of seq) candsBy[season] = candidates({ tiles: 1, sfh: a.sfh }, season, a.fertilizer, mins);
@@ -728,8 +729,15 @@
       const take = (x) => { picks.push({ p: x, prio: picks.length }); addYield(x, estTiles); commit(x.r.seasons.slice(1), x.crop.id); };
 
       let must = cover ? cands.filter((x) => !growing.has(x.crop.id)) : [];
+      const laterIds = new Set(seq.slice(seq.indexOf(season) + 1).flatMap((s2) => candsBy[s2].map((c) => c.crop.id)));
+      const lastChance = (x) => !laterIds.has(x.crop.id);
+      if (mode === 'oneEach') {
+        const once = cands.filter((x) => !grownYear.has(x.crop.id) && !growing.has(x.crop.id) && !must.includes(x));
+        must = must.concat(once.filter(lastChance), once.filter((x) => !lastChance(x)));
+      }
+      const required = (x) => cover || lastChance(x);
       if (must.length > free.length) {
-        skipped[season] = must.slice(free.length).map((x) => x.crop.name);
+        skipped[season] = must.slice(free.length).filter(required).map((x) => x.crop.name);
         must = must.slice(0, free.length);
       }
       must.forEach(take);
@@ -808,7 +816,7 @@
           same.forEach((sl, k) => { sl.p = ps[k]; });
         }
         const grown = new Set([...growing].concat(slots.filter((sl) => sl.p).map((sl) => sl.p.crop.id)));
-        poor[season].missing = [...new Set(must.filter((x) => !grown.has(x.crop.id)).map((x) => x.crop.name))];
+        poor[season].missing = [...new Set(must.filter((x) => !grown.has(x.crop.id) && required(x)).map((x) => x.crop.name))];
       }
       mirrorPicks(slots, order);
       have.clear();
@@ -821,6 +829,7 @@
         cfg.fillerId = p.filler ? p.filler.crop.id : '';
         cfg.span = !!p.span;
         busy.set(sp.id, { start: season, seasons: p.r.seasons.slice(1), cropId: p.crop.id, pick: p });
+        grownYear.add(p.crop.id);
         addYield(p, sp.tiles);
       });
       if (wantMin) {
