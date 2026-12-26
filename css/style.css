@@ -150,7 +150,6 @@ table.data.farm tr.before td { color: var(--muted); }
 #startWhen[hidden] { display: none; }
 .shop-controls { margin: 6px 0; }
 .shop-table td { vertical-align: top; }
-.shop .shop-row { margin: 12px 0 2px; }
 .shop-table .order { margin-top: 4px; padding-top: 4px; border-top: 1px dashed #ccc; }
 .nowrap { white-space: nowrap; }
 .guide-season ul { list-style: none; margin: 0; padding: 0; }
