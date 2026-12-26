@@ -147,7 +147,7 @@ details.guide > summary { cursor: pointer; font-weight: 700; margin-bottom: 8px;
 .guide-season.before { opacity: 0.6; }
 table.data.farm tr.before td { color: var(--muted); }
 .first-day { margin: 0 0 6px; }
-#startWhen[hidden], #minYieldOpts[hidden] { display: none; }
+#startWhen[hidden], #minYieldOpts[hidden], #autoFlashNote[hidden] { display: none; }
 .shop-controls { margin: 6px 0; }
 .shop-table td { vertical-align: top; }
 .shop-table tr.day-first td { border-top: 2px solid var(--line); }

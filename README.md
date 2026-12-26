@@ -24,6 +24,7 @@ Open `index.html` in your browser by double-clicking it.
       - *Even produce* hands out sprinklers so every crop ends up with about the same number of items each season.
     - **Expected produce per crop** (under the cost table) lists each crop's expected items, gold-or-better items and osmium items per season. With minimum yields, cells below a minimum are red.
     - **Quality Crop skill** (settings bar): the Farming skill's 10% chance to harvest one quality tier higher. It only applies to hand harvests; Auto SFH harvests don't trigger it, so sprinklers and groups using SFH show a note that the skill isn't applied there.
+    - **Flash with SFH**: Flash only gives a chance to speed up each growth stage, so with SFH the planner's seed counts and harvest days are estimates; a red note warns when that combination is used. Auto-plan never picks Flash itself.
   - **Season guide** lists, for each season:
     - what to keep from last season;
     - what to load on day 1, and with how many seeds;

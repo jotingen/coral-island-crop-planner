@@ -982,6 +982,7 @@
           <label title="Watered tiles you actually plant (fewer if something blocks the area)">Tiles <input data-sp-field="tiles" type="number" min="1" max="80" value="${sp.tiles}"></label>
           <label title="Auto SFH plants, fertilizes and harvests every morning"><input data-sp-field="sfh" type="checkbox"${sp.sfh ? ' checked' : ''}> Auto SFH</label>
           ${sp.sfh && state.settings.qualitySkill ? '<span class="hint skill-note" title="SFH harvests don\'t trigger skills">Quality Crop skill not applied</span>' : ''}
+          ${sp.sfh && D.SEASONS.some((s) => sp.seasons[s].cropId && D.FERTILIZERS.find((f) => f.id === sp.seasons[s].fertilizer)?.kind === 'speed') ? '<span class="neg flash-note" title="Flash only gives a chance to speed up each growth stage, so harvest days and the seeds an SFH uses can differ from this plan. Check the slots during the season.">Flash: seed counts and harvest days are estimates</span>' : ''}
           <span class="grow"></span>
           <span class="sp-year">Year: <strong class="${signClass(year)}">${money(year)}</strong></span>
           <button type="button" class="small" data-sp-action="bestAll" title="Pick the best crop for every season">Best for all seasons</button>
@@ -1148,6 +1149,7 @@
     $('#autoSfh').checked = a.sfh;
     $('#autoCover').checked = a.coverAll;
     $('#autoFert').value = a.fertilizer;
+    $('#autoFlashNote').hidden = !(a.sfh && D.FERTILIZERS.find((f) => f.id === a.fertilizer)?.kind === 'speed');
     $('#autoGoal').value = a.goal;
     $('#minYieldOpts').hidden = a.goal !== 'minYield';
     for (const k of MIN_KEYS) $(`#minYieldOpts [data-min="${k}"]`).value = a.min[k];

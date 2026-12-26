@@ -277,6 +277,10 @@
       qBox.checked = false; fire(qBox, 'change');
       check('no skill notes when skill off', !doc.querySelector('.skill-note'), '');
       $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
+      check('no Flash note without Flash', $('#autoFlashNote').hidden && !doc.querySelector('.flash-note'), '');
+      $('#autoFert').value = 'flash2'; fire($('#autoFert'), 'change'); $('#btnAutoPlan').click();
+      check('Flash with SFH warns', !$('#autoFlashNote').hidden && doc.querySelectorAll('.flash-note').length > 0, '');
+      $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
 
       check('no page errors', errors.length === 0, errors.join('; '));
       w.localStorage.clear();
