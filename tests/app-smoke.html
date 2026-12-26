@@ -279,20 +279,28 @@
       $('#startMode').value = 'fresh'; fire($('#startMode'), 'change');
       $('#startSeason').value = 'spring'; fire($('#startSeason'), 'change');
       $('#startDay').value = 1; fire($('#startDay'), 'change');
-      $('#startGold').value = 500; fire($('#startGold'), 'change');
+      $('#startGold').value = 20000; fire($('#startGold'), 'change');
       $('#autoSelfFund').checked = true; fire($('#autoSelfFund'), 'change');
+      const amount = (t) => { const m = (t || '').replace(/\u2212/g, '-').match(/-?[\d,]+(\.\d+)?/); return m ? parseFloat(m[0].replace(/,/g, '')) : NaN; };
+      const costRow = () => [...doc.querySelectorAll('.farm-costs tbody tr')].find((tr) => /Total cost/.test(tr.querySelector('th').textContent));
       $('#btnAutoPlan').click();
-      check('low starting gold limits the plan', /Not enough gold/.test($('#status').textContent) && doc.querySelector('tr.fund-before')
-        && !doc.querySelector('tr.fund-left td.neg') && /^500\D/.test(fundText('fund-before')[0] + ' '), $('#status').textContent + fundText('fund-left'));
-      check('fresh start notes the yearly cadence', !!doc.querySelector('.fund-cadence'), '');
+      const firstCost = amount(costRow().querySelectorAll('td')[0].textContent);
+      check('low starting gold limits the start season', firstCost > 0 && firstCost <= 20000 && !doc.querySelector('.fund-short'),
+        $('#status').textContent + costRow().textContent);
+      check('fresh start checks the yearly cadence', !!doc.querySelector('.fund-cadence'), '');
       $('#startMode').value = 'running'; fire($('#startMode'), 'change');
       $('#btnAutoPlan').click();
-      check('running self-funded: the year pays for next Spring', !doc.querySelector('tr.fund-left td.neg') && /pays for the next Spring/.test(doc.querySelector('.fund-cadence')?.textContent || '')
-        && fundText('fund-left').some((t) => /^0\D/.test(t + ' ')) && !/Not enough gold/.test($('#status').textContent), $('#status').textContent + fundText('fund-left'));
+      check('each season pays for the next', doc.querySelector('tr.fund-sales') && !doc.querySelector('tr.after-next td.neg') && !doc.querySelector('.fund-short')
+        && !/Not enough gold/.test($('#status').textContent), $('#status').textContent + fundText('after-next'));
       check('profit after next season shown', doc.querySelectorAll('.sprinkler .after-next').length > 0 && /after \w+ supplies/.test(doc.querySelector('.sprinkler .after-next').textContent)
         && doc.querySelectorAll('tr.after-next td').length === 5, doc.querySelector('.sprinkler .after-next')?.textContent);
+      $('#autoCarry').checked = true; fire($('#autoCarry'), 'change');
+      $('#btnAutoPlan').click();
+      check('carried savings never go below zero', doc.querySelector('tr.fund-saved') && !doc.querySelector('tr.fund-saved td.neg') && !doc.querySelector('.fund-short'),
+        $('#status').textContent + fundText('fund-saved'));
+      $('#autoCarry').checked = false; fire($('#autoCarry'), 'change');
       $('#autoSelfFund').checked = false; fire($('#autoSelfFund'), 'change');
-      check('no gold rows without limits', !doc.querySelector('tr.fund-before'), '');
+      check('carry toggle needs self-funding', $('#autoCarry').disabled && !doc.querySelector('tr.fund-sales'), '');
       $('#startGold').value = 0; fire($('#startGold'), 'change');
 
       const qBox = $('#setQualitySkill');

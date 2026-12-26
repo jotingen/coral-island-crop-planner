@@ -179,3 +179,4 @@ details.guide > summary { cursor: pointer; font-weight: 700; margin-bottom: 8px;
 .m-group { margin: 6px 0 4px; font-size: 14px; }
 td.thin { color: #c77700; }
 .hint.neg { color: #c0392b; }
+fieldset.auto-plan input#startGold { width: 12ch; }
