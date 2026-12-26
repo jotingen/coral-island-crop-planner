@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Crop planner tests</title>
+</head>
+<body>
+  <pre id="out">running…</pre>
+  <script src="../js/data.js"></script>
+  <script src="../js/calc.js"></script>
+  <script>
+    (function () {
+      const D = CIData, C = CICalc;
+      const results = [];
+      const check = (name, cond, detail) => results.push({ name, ok: !!cond, detail: cond ? '' : detail });
+      const sim = (id, season, day, extra) => C.simulate(D.CROPS_BY_ID[id], Object.assign({ season, day }, extra || {}));
+      const flash = (speed) => ({ id: 'flash3', kind: 'speed', cost: 0, speed });
+
+      // Wiki "Max harvest" and "Base profit per day" (day-1 planting, replanting, 28-day season).
+      const WIKI = {
+        carrot: [3, 4.61], cauliflower: [2, 7.50], chard: [4, 8.71], cucumber: [7, 9.36], daisy: [6, 5.36],
+        lettuce: [5, 4.82], peas: [5, 8.93], peony: [6, 4.71], poppy: [3, 5.57], potato: [5, 8.93],
+        soybean: [5, 2.68], strawberry: [5, 13.04], sugarcane: [23, 17.11], turnip: [6, 5.36],
+        'bell-pepper': [5, 5.89], blackberry: [5, 5.89], blueberry: [5, 5.54], 'coffee-bean': [9, 5.54],
+        corn: [4, 2.54], gardenia: [5, 4.46], iris: [2, 5.14], melon: [2, 7.36], okra: [4, 6.29],
+        pineapple: [3, 9.75], 'red-cabbage': [3, 6.54], rose: [4, 4.43], starfruit: [2, 3.43],
+        sunflower: [3, 5.36], tomato: [5, 5.18], wheat: [5, 3.21], amaranth: [4, 2.54], artichoke: [5, 3.57],
+        barley: [3, 1.93], basil: [5, 3.39], beet: [4, 4.57], 'blue-dahlia': [6, 6.43], 'bok-choy': [3, 7.07],
+        'cactus-flower': [2, 7.14], cranberry: [12, 7.00], eggplant: [7, 7.75], 'fairy-rose': [3, 3.86],
+        garlic: [3, 8.57], grape: [4, 5.07], orchid: [3, 5.89], pumpkin: [3, 9.21], rice: [3, 3.32],
+        'sweet-potato': [5, 3.21], 'taro-root': [12, 9.04], watermelon: [2, 3.93], 'tea-leaf': [2, 3.07],
+      };
+      for (const [id, [harvests, ppd]] of Object.entries(WIKI)) {
+        const crop = D.CROPS_BY_ID[id];
+        const r = sim(id, crop.seasons[0], 1);
+        const base = (r.harvestDays.length * crop.sell - r.seedsBought * crop.seed) / 28;
+        check(`${id}: ${harvests} harvests`, r.harvestDays.length === harvests, `got ${r.harvestDays.length}`);
+        check(`${id}: base profit/day ${ppd}`, Math.abs(base - ppd) < 0.006, `got ${base.toFixed(3)}`);
+      }
+
+      // Multi-season crops keep going into the next season.
+      const hp = sim('hot-pepper', 'summer', 1);
+      check('hot pepper summer spans 2 seasons', hp.lastDay === 56 && hp.seedsBought === 1, JSON.stringify([hp.lastDay, hp.seedsBought]));
+      check('hot pepper summer harvests 8..56 every 3', hp.harvestDays.length === 17 && hp.harvests[16].season === 'fall' && hp.harvests[16].day === 28, JSON.stringify(hp.harvests.slice(-1)));
+      check('hot pepper planted in fall ends in fall', sim('hot-pepper', 'fall', 1).harvestDays.length === 7, '');
+      const sd = sim('snowdrop', 'winter', 20);
+      check('snowdrop wraps winter -> spring', sd.seasons.join() === 'winter,spring' && sd.harvests[0].season === 'spring' && sd.harvests[0].day === 4, JSON.stringify(sd.harvests));
+      check('cotton plantable in fall', sim('cotton', 'fall', 1).plantable, '');
+      check('crop not plantable out of season', !sim('potato', 'summer', 1).plantable, '');
+
+      // Late planting: nothing matures, so no seeds are bought and nothing is spent.
+      const late = sim('melon', 'summer', 20);
+      check('late melon never matures', late.harvestDays.length === 0 && late.cost === 0, JSON.stringify([late.harvestDays, late.cost]));
+      check('ready exactly on day 28 counts', sim('melon', 'summer', 16).harvestDays.join() === '28', '');
+
+      // Replant toggle.
+      check('no replant = single harvest', sim('potato', 'spring', 1, { replant: false }).harvestDays.length === 1, '');
+
+      // Tiles scale totals.
+      const t1 = sim('potato', 'spring', 1), t10 = sim('potato', 'spring', 1, { tiles: 10 });
+      check('tiles scale profit', Math.abs(t10.profit - 10 * t1.profit) < 1e-9, '');
+
+      // Flash shortens first growth; regrowth only when enabled.
+      const f = sim('strawberry', 'spring', 1, { fertilizer: flash(0.3) });
+      check('flash 30% makes strawberry 7 days', f.growth === 7 && f.regrow === 4 && f.harvestDays[0] === 8, JSON.stringify([f.growth, f.regrow]));
+      const fr = sim('strawberry', 'spring', 1, { fertilizer: flash(0.3), flashAffectsRegrowth: true });
+      check('flash regrowth option', fr.regrow === 3, `got ${fr.regrow}`);
+      check('flash never below 1 day', C.adjustedDays(1, 0.9) === 1, '');
+
+      // Fertilizer counting.
+      const fert = { id: 'fert1', kind: 'quality', cost: 10, speed: 0 };
+      check('fertilizer reapplied per replant', sim('potato', 'spring', 1, { fertilizer: fert }).fertilizerUsed === 5, '');
+      check('fertilizer once when not reapplied', sim('potato', 'spring', 1, { fertilizer: fert, reapplyFertilizer: false }).fertilizerUsed === 1, '');
+
+      // Expected price from official quality odds.
+      check('basic seeds expected price', Math.abs(C.expectedPrice(100, 'basic', 'none') - (95 + 3 * 1.15 + 2 * 1.3)) < 1e-9, `got ${C.expectedPrice(100, 'basic', 'none')}`);
+      check('osmium seeds expected price', Math.abs(C.expectedPrice(100, 'osmium', 'none') - (5 * 1.3 + 40 * 1.5 + 55 * 2)) < 1e-9, '');
+      check('gold seeds + fertilizer falls back to seed odds', C.expectedPrice(100, 'gold', 'fert3') === C.expectedPrice(100, 'gold', 'none'), '');
+      check('Fertilizer III beats none', C.expectedPrice(100, 'basic', 'fert3') > C.expectedPrice(100, 'basic', 'none'), '');
+      check('quality odds sum to 100', Object.values(D.QUALITY_ODDS).every((s) => Object.values(s).every((o) => Math.abs(o.reduce((a, b) => a + b) - 100) < 1e-9)), '');
+      check('price rounding (50 x 1.15 = 58)', Math.abs(C.expectedPrice(50, 'gold', 'none') - (0.10 * 58 + 0.20 * 65 + 0.55 * 75 + 0.15 * 100)) < 1e-9, `got ${C.expectedPrice(50, 'gold', 'none')}`);
+
+      // Occupancy for the calendar.
+      const occ = C.occupancy(sim('potato', 'spring', 1, { replant: false }));
+      check('occupancy plant..harvest', occ.length === 6 && occ[0].kind === 'plant' && occ[5].kind === 'harvest', JSON.stringify(occ.map((o) => o.kind)));
+      check('occupancy dead crop', C.occupancy(late).every((o) => o.kind === 'dead'), '');
+
+      // Farm planning: no wrap past winter, season split, finisher crops.
+      check('noWrap keeps snowdrop in winter', sim('snowdrop', 'winter', 1, { noWrap: true }).seasons.join() === 'winter', '');
+      const split = C.seasonBreakdown(hp);
+      check('season split: hot pepper 7 summer + 10 fall harvests', split.summer.harvests === 7 && split.fall.harvests === 10 && split.summer.cost === 40 && split.fall.cost === 0, JSON.stringify(split));
+      check('season split sums to profit', Math.abs(split.summer.profit + split.fall.profit - hp.perTile.profit) < 1e-9, '');
+      const caul = sim('cauliflower', 'spring', 1);
+      check('cauliflower frees tiles on day 21', C.freeDay(caul) === 21, `got ${C.freeDay(caul)}`);
+      check('rice ends on day 28: no free day', C.freeDay(sim('rice', 'fall', 1)) === null, '');
+      check('regrow crop: no free day', C.freeDay(sim('strawberry', 'spring', 1)) === null, '');
+      const fillers = C.fillerOptions(caul, D.CROPS.filter((c) => C.rankAllows(c.rank, 'F')), {});
+      check('cauliflower finisher is potato (day 21 -> 26)', fillers[0].crop.id === 'potato' && fillers[0].r.harvestDays.join() === '26', JSON.stringify(fillers.map((x) => x.crop.id)));
+      check('finishers all mature by day 28', fillers.every((x) => x.r.harvestDays.every((d) => d <= 28)), '');
+      check('finisher stays in one season', C.fillerOptions(caul, [D.CROPS_BY_ID.radish], {}).every((x) => x.r.seasons.length === 1), '');
+      const fertSplit = C.seasonBreakdown(sim('potato', 'spring', 1, { fertilizer: fert, reapplyFertilizer: false }));
+      check('season split counts fertilizer once when not reapplied', fertSplit.spring.cost === 5 * 25 + 10, `got ${fertSplit.spring.cost}`);
+
+      const failed = results.filter((r) => !r.ok);
+      document.getElementById('out').textContent =
+        `${failed.length ? 'FAIL' : 'PASS'} ${results.length - failed.length}/${results.length}\n` +
+        failed.map((r) => `  x ${r.name}: ${r.detail}`).join('\n');
+    })();
+  </script>
+</body>
+</html>

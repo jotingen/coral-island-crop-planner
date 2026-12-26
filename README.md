@@ -1,0 +1,68 @@
+# Coral Island Crop Planner
+
+A browser-only planner for Coral Island crops and fertilizer. No server, install, or build step.
+
+## Use it
+
+Open `index.html` in your browser by double-clicking it.
+
+- **My farm**: add your sprinklers (I/II/III water 8/24/80 tiles; Lumina sprinklers are the same) and give each one a crop and fertilizer per season. **Best** picks the most profitable crop for a season at your town rank, and **Best for all seasons** fills the whole year.
+  - Multi-season crops such as Hot pepper carry into the next season automatically.
+  - **Last days of season**: when a single-harvest crop's last cycle ends before day 28, the planner lists faster crops that can still mature in the remaining days, with the best one marked.
+  - **Load for season** shows how many seeds and fertilizers to put in the sprinkler. With **Auto SFH**, put exactly that many main seeds in the leftmost slot and the finisher seeds in a later slot. The SFH uses the leftmost in-season seeds first, so it switches over by itself when the main seeds run out.
+  - Auto SFH replants and fertilizes every fresh seed, so SFH sprinklers always replant and re-apply fertilizer. Sprinklers without SFH follow the global settings.
+  - **Auto-plan my farm**: enter how many of each sprinkler you have and click **Build plan**.
+    - With **Grow every crop each season** on, every crop available at your rank gets at least one sprinkler each season. A crop still growing from last season counts. These go on your smallest sprinklers; every other sprinkler gets the best crop. If you don't have enough sprinklers, the lowest earners are left out and listed as "Not grown".
+    - **Goal**: *Most gold* ranks crops by profit per season. *Gold per visit* divides by the days you must act: one load per crop with SFH, every plant and harvest day without it.
+  - **Season guide** lists, for each season:
+    - what to keep from last season;
+    - what to load on day 1, and with how many seeds;
+    - finisher switch days;
+    - what to leave planted on day 28 because it carries into the next season;
+    - idle sprinklers and crops not grown.
+  - The SFH finisher trick only works if exactly that many tiles get planted. If in doubt, add the finisher seeds on the switch day instead.
+- **Compare crops**: choose a season, planting day, tile count and fertilizer to rank the crops by profit. Click a column to sort it. Use **+ Plan** to add a crop to your plan.
+- **My plan**: add and edit plantings, see totals, and check the calendar. Set **Farm tiles** to highlight days that use more tiles than you have.
+- **Fertilizer & data**: set fertilizer costs and Flash speed estimates, and see the quality price multipliers.
+
+## Saving
+
+- **Autosave**: your current plan is saved in browser storage as you work.
+- **Save / Load / Delete**: keep several named plans in browser storage.
+- **Export file / Import file**: save a plan as a `.coral-plan.json` file and load it again. Use this for backups, for moving plans between browsers or PCs, or if your browser blocks storage for local files.
+
+Browser storage belongs to one browser. Plans saved in Edge won't appear in Chrome, so use Export/Import to move them.
+
+## How it calculates
+
+- Seasons are 28 days. A crop must be ready by day 28 of its last season.
+- Growth days count from the planting day: a 10-day crop planted on day 1 is ready on day 11.
+- Single-harvest crops are replanted on harvest day while they can still mature. You can turn this off.
+- Multi-season crops (Hot pepper, Lily, Radish, Snowdrop, Cotton) keep growing into their next season.
+- Revenue uses the **expected** sale price from the official quality odds for your Ling's Lab seed upgrade and quality fertilizer. Multipliers are Basic ×1, Bronze ×1.15, Silver ×1.3, Gold ×1.5 and Osmium ×2.
+- **Flash fertilizer** gives each growth stage a *chance* to speed up, and the odds aren't published. The planner uses an editable "growth time saved" estimate instead.
+- Profit/tile/day divides one tile's profit by the days from planting to the end of the crop's season or seasons.
+
+## Data sources (Coral Island 1.4)
+
+Crop stats come from the [official Coral Island Wiki](https://coralisland.wiki/wiki/Crop) (CC0) and were cross-checked against the [Fandom wiki](https://coralisland.fandom.com/wiki/Crop), [Bloxodes](https://www.bloxodes.com/wiki/coral-island/crops) (Nov 2026) and [gemelog](https://gemelog.jp/en/games/coral-island/crops/) (v1.4). All 55 land crops match on growth, regrowth, seed price and sell price, except two where the majority of sources won:
+
+- **Soybean** takes 8 days. One older official-wiki version said 7.
+- **Cotton** grows in Fall and Winter, though its seeds are sold only in Winter.
+
+The official patch notes from 1.1 to 1.4 list no crop stat or price changes. Quality odds come from the official wiki's [Produce Quality](https://coralisland.wiki/wiki/Produce_Quality) page.
+
+Fruit plants, fruit trees and ocean crops aren't included yet.
+
+## Tests
+
+The tests run in headless Microsoft Edge, so Node.js isn't needed:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1
+```
+
+- `tests/tests.html` checks the calculations against the wiki's published harvest counts and profit-per-day values.
+- `tests/app-smoke.html` drives the real page through compare, plan, save, load, new, export and import.
+
+You can also open either file in a browser to see the results.

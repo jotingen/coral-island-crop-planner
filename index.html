@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coral Island Crop Planner</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>🌺 Coral Island Crop Planner</h1>
+    <div class="savebar">
+      <label>Plan name <input id="planName" type="text" maxlength="60"></label>
+      <button id="btnSave" type="button">Save</button>
+      <select id="savedPlans" aria-label="Saved plans"></select>
+      <button id="btnLoad" type="button">Load</button>
+      <button id="btnDelete" type="button">Delete</button>
+      <button id="btnNew" type="button">New</button>
+      <span class="sep"></span>
+      <button id="btnExport" type="button" title="Download this plan as a file">Export file</button>
+      <label class="button" title="Load a plan from an exported file">Import file<input id="fileImport" type="file" accept=".json,application/json" hidden></label>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+  </header>
+
+  <section class="panel settings">
+    <label>Town rank <select id="setRank"></select></label>
+    <label>Seed upgrade (Ling's Lab) <select id="setSeedUpgrade"></select></label>
+    <label title="Single-harvest crops are replanted on harvest day while they can still mature"><input id="setReplant" type="checkbox"> Replant after harvest</label>
+    <label title="Off = one fertilizer per tile lasts through replants"><input id="setReapply" type="checkbox"> Re-apply fertilizer on replant</label>
+    <label title="Off = Flash only shortens the first growth"><input id="setFlashRegrow" type="checkbox"> Flash also speeds regrowth</label>
+    <label title="Highlights days in the plan calendar that use more tiles than this. 0 = no limit">Farm tiles <input id="setFarmTiles" type="number" min="0" step="1"></label>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="farm">My farm</button>
+    <button type="button" role="tab" data-tab="compare">Compare crops</button>
+    <button type="button" role="tab" data-tab="plan">My plan</button>
+    <button type="button" role="tab" data-tab="assumptions">Fertilizer &amp; data</button>
+  </nav>
+
+  <main>
+    <section id="tab-farm" class="tab panel">
+      <fieldset class="auto-plan">
+        <legend>Auto-plan my farm</legend>
+        <div class="controls">
+          <label>Sprinkler III <input id="autoIII" type="number" min="0" max="200" value="0"></label>
+          <label>Sprinkler II <input id="autoII" type="number" min="0" max="200" value="0"></label>
+          <label>Sprinkler I <input id="autoI" type="number" min="0" max="200" value="0"></label>
+          <label><input id="autoSfh" type="checkbox" checked> Auto SFH</label>
+          <label>Fertilizer <select id="autoFert"></select></label>
+          <label title="Most gold: highest profit per season. Gold per visit: profit divided by the days you must act (SFH: one load per crop; manual: every plant/harvest day)">Goal
+            <select id="autoGoal"><option value="profit">Most gold</option><option value="labor">Gold per visit (less work)</option></select></label>
+          <label title="Every crop available at your town rank gets at least one sprinkler each season (smallest sprinklers first)"><input id="autoCover" type="checkbox" checked> Grow every crop each season</label>
+          <button id="btnAutoPlan" type="button">Build plan</button>
+        </div>
+        <p class="hint">Replaces the sprinklers below. Crops you must grow go on your smallest sprinklers; the rest get the best earner.</p>
+      </fieldset>
+      <div id="farmSummary"></div>
+      <div id="farmGuide"></div>
+      <h3 class="sub">Sprinklers</h3>
+      <div class="controls">
+        <label>Add <input id="farmAddCount" type="number" min="1" max="50" value="1"></label>
+        <label>× <select id="farmAddType"></select></label>
+        <button id="btnFarmAdd" type="button">Add sprinkler</button>
+      </div>
+      <p class="hint">Each sprinkler grows one crop per season. With Auto SFH it replants and fertilizes every fresh seed each morning.
+        When a crop's last full cycle ends before day 28, "Last days of season" suggests a faster crop for the rest of the season.
+        Multi-season crops (e.g. Hot pepper) carry over into the next season.</p>
+      <div id="farmList"></div>
+    </section>
+
+    <section id="tab-compare" class="tab panel">
+      <div class="controls">
+        <label>Season <select id="cmpSeason"></select></label>
+        <label>Plant on day <input id="cmpDay" type="number" min="1" max="28"></label>
+        <label>Tiles <input id="cmpTiles" type="number" min="1" step="1"></label>
+        <label>Fertilizer <select id="cmpFert"></select></label>
+        <label><input id="cmpShowLocked" type="checkbox"> Show crops above my rank</label>
+      </div>
+      <div class="table-wrap">
+        <table id="compareTable" class="data">
+          <thead><tr>
+            <th data-sort="name">Crop</th>
+            <th data-sort="rank">Rank</th>
+            <th data-sort="growth" title="Days to first harvest (after Flash)">Grow</th>
+            <th data-sort="regrow">Regrow</th>
+            <th data-sort="harvests">Harvests</th>
+            <th data-sort="firstHarvest">First harvest</th>
+            <th data-sort="seeds" title="Seeds bought per tile">Seeds/tile</th>
+            <th data-sort="cost">Cost</th>
+            <th data-sort="revenue">Revenue</th>
+            <th data-sort="profit">Profit</th>
+            <th data-sort="profitPerDay" title="Profit per tile per day, from planting day to end of the crop's season(s)">Profit/tile/day</th>
+            <th data-sort="delta" title="Profit change versus no fertilizer">vs no fert.</th>
+            <th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="hint">Revenue uses the expected sale price for your seed upgrade and fertilizer quality odds. Multi-season crops (e.g. Hot pepper) keep producing into the next season.</p>
+    </section>
+
+    <section id="tab-plan" class="tab panel">
+      <div class="controls">
+        <label>Season <select id="addSeason"></select></label>
+        <label>Day <input id="addDay" type="number" min="1" max="28" value="1"></label>
+        <label>Crop <select id="addCrop"></select></label>
+        <label>Tiles <input id="addTiles" type="number" min="1" step="1" value="10"></label>
+        <label>Fertilizer <select id="addFert"></select></label>
+        <button id="btnAddPlanting" type="button">Add planting</button>
+      </div>
+      <div class="table-wrap">
+        <table id="planTable" class="data">
+          <thead><tr>
+            <th>Season</th><th>Day</th><th>Crop</th><th>Tiles</th><th>Fertilizer</th>
+            <th>Harvests</th><th>Harvest days</th><th>Cost</th><th>Revenue</th><th>Profit</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+          <tfoot></tfoot>
+        </table>
+      </div>
+      <h2>Calendar</h2>
+      <p class="hint"><span class="swatch plant"></span> planted <span class="swatch grow"></span> growing <span class="swatch harvest"></span> harvest <span class="swatch dead"></span> won't mature</p>
+      <div id="calendar"></div>
+    </section>
+
+    <section id="tab-assumptions" class="tab panel">
+      <h2>Fertilizer assumptions</h2>
+      <p class="hint">Costs default to each item's sell value. Set them to what you pay or what crafting costs you.
+        Quality fertilizer uses the official wiki quality odds. Flash speed is an <strong>estimate</strong>: the game gives each growth stage a chance to speed up but doesn't publish the odds.</p>
+      <table id="fertTable" class="data narrow">
+        <thead><tr><th>Fertilizer</th><th>Effect</th><th>Cost per tile</th><th>Growth time saved</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p><button id="btnResetFert" type="button">Reset to defaults</button></p>
+
+      <h2>Expected sale price multiplier</h2>
+      <p class="hint">Average price multiplier after quality odds (Basic ×1, Bronze ×1.15, Silver ×1.3, Gold ×1.5, Osmium ×2). The wiki has no fertilizer odds for Gold/Osmium seeds, so those use seed odds only.</p>
+      <table id="qualityTable" class="data narrow"><thead></thead><tbody></tbody></table>
+
+      <h2>About the data</h2>
+      <p class="hint">Crop data is for Coral Island 1.4. It was cross-checked against the official Coral Island Wiki, the Fandom wiki, Bloxodes and gemelog, and the 1.1–1.4 patch notes list no crop stat changes.
+        Fruit plants, fruit trees and ocean crops aren't included yet. Seasons are 28 days; a crop must be ready by day 28 of its last season.</p>
+    </section>
+  </main>
+
+  <script src="js/data.js"></script>
+  <script src="js/calc.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+// Game data for Coral Island 1.4.
+// Crop stats cross-checked across the official Coral Island Wiki (CC0), the Fandom wiki,
+// Bloxodes (Nov 2026) and gemelog (v1.4). Patch notes 1.1 -> 1.4 list no crop stat changes.
+// Conflicts resolved by majority: Soybean grows in 8 days; Cotton grows in Fall and Winter.
+(function (root) {
+  'use strict';
+
+  const SEASONS = ['spring', 'summer', 'fall', 'winter'];
+  const SEASON_DAYS = 28;
+  const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'];
+
+  // Sale price multiplier for each produce quality.
+  const QUALITY_TIERS = [
+    { id: 'basic', name: 'Basic', mult: 1 },
+    { id: 'bronze', name: 'Bronze', mult: 1.15 },
+    { id: 'silver', name: 'Silver', mult: 1.3 },
+    { id: 'gold', name: 'Gold', mult: 1.5 },
+    { id: 'osmium', name: 'Osmium', mult: 2 },
+  ];
+
+  // Chance (%) of each produce quality [basic, bronze, silver, gold, osmium] by Ling's Lab seed
+  // upgrade and quality fertilizer (official wiki "Produce Quality"). The wiki has no
+  // fertilizer odds for gold/osmium seeds, so those fall back to the seed-only odds.
+  const QUALITY_ODDS = {
+    basic: { none: [95, 3, 2, 0, 0], fert1: [52.5, 25.5, 14.5, 7.5, 0], fert2: [17.5, 37.5, 28, 17, 0], fert3: [6, 18.5, 34, 26.5, 15] },
+    bronze: { none: [41.5, 35.5, 23, 0, 0], fert1: [13, 38.5, 30, 18.5, 0], fert2: [7, 20.5, 34.5, 23.5, 14.5], fert3: [3, 9.5, 35.5, 32.5, 19.5] },
+    silver: { none: [10.5, 30.5, 35.5, 23.5, 0], fert1: [6, 16.5, 36, 25.5, 16], fert2: [2.5, 9.5, 35, 33, 20], fert3: [2.5, 6.5, 27, 38, 26] },
+    gold: { none: [0, 10, 20, 55, 15] },
+    osmium: { none: [0, 0, 5, 40, 55] },
+  };
+
+  const SEED_UPGRADES = [
+    { id: 'basic', name: 'No upgrade' },
+    { id: 'bronze', name: 'Bronze seeds' },
+    { id: 'silver', name: 'Silver seeds' },
+    { id: 'gold', name: 'Gold seeds' },
+    { id: 'osmium', name: 'Osmium seeds' },
+  ];
+
+  // cost: default per-tile cost (the item's sell value; edit to match what you pay or craft for).
+  // speed: fraction of growth time saved. The game only says Flash gives a *chance* to speed up
+  // each growth stage, with no published odds, so these speeds are editable estimates.
+  const FERTILIZERS = [
+    { id: 'none', name: 'None', kind: 'none', cost: 0, speed: 0 },
+    { id: 'fert1', name: 'Fertilizer I', kind: 'quality', cost: 7, speed: 0 },
+    { id: 'fert2', name: 'Fertilizer II', kind: 'quality', cost: 22, speed: 0 },
+    { id: 'fert3', name: 'Fertilizer III', kind: 'quality', cost: 157, speed: 0 },
+    { id: 'flash1', name: 'Flash I', kind: 'speed', cost: 36, speed: 0.1 },
+    { id: 'flash2', name: 'Flash II', kind: 'speed', cost: 66, speed: 0.2 },
+    { id: 'flash3', name: 'Flash III', kind: 'speed', cost: 166, speed: 0.33 },
+  ];
+
+  // [name, type, town rank, growth days, regrow days (0 = single harvest), seed price, base sell price, seasons]
+  const CROP_ROWS = [
+    ['Carrot', 'Vegetable', 'F', 7, 0, 35, 78, 'spring'],
+    ['Cauliflower', 'Vegetable', 'F', 10, 0, 70, 175, 'spring'],
+    ['Chard', 'Vegetable', 'D', 6, 0, 50, 111, 'spring'],
+    ['Cucumber', 'Vegetable', 'E', 9, 3, 25, 41, 'spring'],
+    ['Daisy', 'Flower', 'F', 4, 0, 15, 40, 'spring'],
+    ['Lettuce', 'Vegetable', 'D', 5, 0, 20, 47, 'spring'],
+    ['Peas', 'Vegetable', 'D', 11, 4, 45, 59, 'spring'],
+    ['Peony', 'Flower', 'F', 4, 0, 20, 42, 'spring'],
+    ['Poppy', 'Flower', 'E', 7, 0, 30, 82, 'spring'],
+    ['Potato', 'Vegetable', 'F', 5, 0, 25, 75, 'spring'],
+    ['Radish', 'Vegetable', 'E', 6, 0, 60, 119, 'spring,summer'],
+    ['Snowdrop', 'Flower', 'C', 12, 0, 45, 125, 'winter,spring'],
+    ['Soybean', 'Grain', 'E', 8, 4, 20, 19, 'spring'],
+    ['Strawberry', 'Fruit', 'D', 10, 4, 145, 102, 'spring'],
+    ['Sugarcane', 'Vegetable', 'D', 5, 1, 50, 23, 'spring'],
+    ['Turnip', 'Vegetable', 'F', 4, 0, 15, 40, 'spring'],
+    ['Bell pepper', 'Vegetable', 'E', 8, 4, 70, 47, 'summer'],
+    ['Blackberry', 'Fruit', 'D', 11, 4, 40, 41, 'summer'],
+    ['Blueberry', 'Fruit', 'F', 10, 4, 50, 41, 'summer'],
+    ['Coffee bean', 'Grain', 'D', 11, 2, 70, 25, 'summer'],
+    ['Corn', 'Vegetable', 'F', 12, 4, 25, 24, 'summer'],
+    ['Gardenia', 'Flower', 'F', 5, 0, 20, 45, 'summer'],
+    ['Hot pepper', 'Vegetable', 'F', 7, 3, 40, 36, 'summer,fall'],
+    ['Iris', 'Flower', 'D', 10, 0, 30, 102, 'summer'],
+    ['Lily', 'Flower', 'D', 9, 0, 60, 149, 'summer,fall'],
+    ['Melon', 'Fruit', 'E', 12, 0, 130, 233, 'summer'],
+    ['Okra', 'Vegetable', 'E', 9, 6, 60, 59, 'summer'],
+    ['Pineapple', 'Fruit', 'D', 9, 0, 110, 201, 'summer'],
+    ['Red cabbage', 'Vegetable', 'D', 9, 0, 45, 106, 'summer'],
+    ['Rose', 'Flower', 'D', 6, 0, 20, 51, 'summer'],
+    ['Starfruit', 'Fruit', 'E', 13, 0, 60, 108, 'summer'],
+    ['Sunflower', 'Flower', 'F', 8, 0, 20, 70, 'summer'],
+    ['Tomato', 'Fruit', 'E', 10, 4, 25, 34, 'summer'],
+    ['Wheat', 'Grain', 'F', 5, 0, 15, 33, 'summer'],
+    ['Amaranth', 'Grain', 'E', 8, 5, 25, 24, 'fall'],
+    ['Artichoke', 'Vegetable', 'D', 8, 4, 45, 29, 'fall'],
+    ['Barley', 'Grain', 'D', 8, 0, 100, 118, 'fall'],
+    ['Basil', 'Vegetable', 'E', 5, 0, 20, 39, 'fall'],
+    ['Beet', 'Vegetable', 'E', 6, 0, 20, 52, 'fall'],
+    ['Blue dahlia', 'Flower', 'D', 4, 0, 50, 80, 'fall'],
+    ['Bok choy', 'Vegetable', 'D', 8, 0, 60, 126, 'fall'],
+    ['Cactus flower', 'Flower', 'B', 13, 0, 300, 400, 'fall'],
+    ['Cranberry', 'Fruit', 'F', 5, 2, 20, 18, 'fall'],
+    ['Eggplant', 'Vegetable', 'E', 9, 3, 35, 36, 'fall'],
+    ['Fairy rose', 'Flower', 'C', 8, 0, 135, 171, 'fall'],
+    ['Garlic', 'Vegetable', 'C', 9, 0, 30, 110, 'fall'],
+    ['Grape', 'Fruit', 'D', 9, 6, 150, 73, 'fall'],
+    ['Orchid', 'Flower', 'F', 8, 0, 75, 130, 'fall'],
+    ['Pumpkin', 'Fruit', 'E', 13, 7, 90, 116, 'fall'],
+    ['Rice', 'Grain', 'F', 9, 0, 15, 46, 'fall'],
+    ['Sweet potato', 'Vegetable', 'F', 9, 4, 60, 30, 'fall'],
+    ['Taro root', 'Vegetable', 'D', 5, 2, 35, 24, 'fall'],
+    ['Watermelon', 'Fruit', 'C', 11, 0, 50, 105, 'fall'],
+    ['Cotton', 'Resource', 'C', 9, 0, 50, 105, 'fall,winter'],
+    ['Tea leaf', 'Herb', 'C', 11, 0, 25, 68, 'winter'],
+  ];
+
+  const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+  const CROPS = CROP_ROWS.map(([name, type, rank, growth, regrow, seed, sell, seasons]) => ({
+    id: slug(name), name, type, rank, growth, regrow, seed, sell, seasons: seasons.split(','),
+  })).sort((a, b) => a.name.localeCompare(b.name));
+
+  // Watered area excludes the sprinkler's own tile. Lumina sprinklers cover the same areas.
+  const SPRINKLERS = [
+    { id: 'I', name: 'Sprinkler I (3×3)', tiles: 8 },
+    { id: 'II', name: 'Sprinkler II (5×5)', tiles: 24 },
+    { id: 'III', name: 'Sprinkler III (9×9)', tiles: 80 },
+  ];
+
+  const DATA = {
+    SEASONS, SEASON_DAYS, RANKS, QUALITY_TIERS, QUALITY_ODDS, SEED_UPGRADES, FERTILIZERS, CROPS, SPRINKLERS,
+    CROPS_BY_ID: Object.fromEntries(CROPS.map((c) => [c.id, c])),
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = DATA;
+  else root.CIData = DATA;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
