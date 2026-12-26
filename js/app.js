@@ -63,7 +63,7 @@
     return { sfh: true, fertilizer: 'none', goal: 'profit', coverAll: true, fillFrom: 'corner', selfFund: false, carry: false, rampUp: false, min: { basic: 0, bronze: 0, silver: 0, gold: 0, osmium: 0 } };
   }
 
-  const GOALS = ['profit', 'labor', 'roi', 'minYield', 'even'];
+  const GOALS = ['profit', 'labor', 'roi', 'minYield', 'oneEach', 'even'];
   const FILL_FROM = ['corner', 'top', 'center', 'bottom'];
   // Quality tiers, in produce() order after the item total.
   const MIN_KEYS = ['basic', 'bronze', 'silver', 'gold', 'osmium'];
@@ -74,7 +74,8 @@
   const SAFE_Z = 1.645;
   const safeMin = (m) => (m > 0 ? Math.ceil(Math.max(m * 1.1, (SAFE_Z / 2 + Math.sqrt((SAFE_Z * SAFE_Z) / 4 + m)) ** 2) - 1e-9) : 0);
   const safeRev = (rev, v) => Math.max(0, Math.min(rev * 0.95, rev - SAFE_Z * Math.sqrt(v || 0)));
-  const minsOf = (a) => [0].concat(MIN_KEYS.map((k) => (a.goal === 'minYield' ? a.min[k] : 0)));
+  // 'oneEach': every crop gets at least one expected item of each quality it can reach, each season.
+  const minsOf = (a) => [0].concat(MIN_KEYS.map((k) => (a.goal === 'minYield' ? a.min[k] : a.goal === 'oneEach' ? 1 : 0)));
 
   // 'running': the farm has run for years (steady-state year). 'fresh': nothing is in the ground
   // before `season` day `day` (new farm or rebuilt layout), so nothing carries into that season.
@@ -553,8 +554,10 @@
   // - Grow every crop: each crop not already growing gets one sprinkler.
   // - Most gold with minimum yields: each crop gets sprinklers until its expected produce this season
   //   (including crops carried over) reaches the minimums.
+  // - One of every quality: the same with a minimum of 1 for each quality.
   // - Even produce: every free sprinkler goes to the crop with the fewest expected items so far.
-  // - Otherwise the rest get the best crop. Multi-season crops block later seasons, so when crops are
+  // - Otherwise the rest get the best crop.
+  // Picks are then mirrored left to right in each group where counts allow (mirrorPicks). Multi-season crops block later seasons, so when crops are
   //   required, the fill crop is the best one whose carry-over still leaves room for later seasons.
   // Gold: each season has a budget for its supplies: fund.gold for the first one. Picks are paid in
   // priority order (must-grow crops and minimums first, the fill block next); one that can't be paid for
@@ -581,6 +584,50 @@
     const idx = new Map(sps.map((sp, i) => [sp.id, i]));
     const ranked = sps.slice().sort((p, q) => dist(p) - dist(q) || idx.get(p.id) - idx.get(q.id));
     return new Map(ranked.map((sp, i) => [sp.id, i]));
+  }
+
+  // Rearranges picks among same-size free sprinklers so the layout is left-right symmetric in each
+  // group (not when filling from the corner): a sprinkler and its mirror (same row, mirrored column) get the same crop where counts allow.
+  // Crops go best first onto the nearest sprinklers (empty ones last); a crop's odd one out goes to the
+  // nearest unpaired (center-column or half-used) sprinkler, or splits a pair. Totals per crop are unchanged.
+  function mirrorPicks(slots, order) {
+    if (state.farm.auto.fillFrom === 'corner') return;
+    const cols = new Map(state.farm.groups.map((g) => [g.id, g.cols]));
+    for (const t of new Set(slots.map((sl) => sl.sp.tiles))) {
+      const same = slots.filter((sl) => sl.sp.tiles === t);
+      const at = new Map(same.map((sl) => [`${sl.sp.g},${sl.sp.x},${sl.sp.y}`, sl]));
+      const seen = new Set();
+      const units = [];
+      for (const sl of same) {
+        if (seen.has(sl)) continue;
+        const c = cols.get(sl.sp.g);
+        const mate = c && sl.sp.g ? at.get(`${sl.sp.g},${c - 1 - sl.sp.x},${sl.sp.y}`) : null;
+        const u = (mate && mate !== sl ? [sl, mate] : [sl]).sort((a, b) => order.get(a.sp.id) - order.get(b.sp.id));
+        u.forEach((x) => seen.add(x));
+        units.push({ free: u.slice(), rank: Math.min(...u.map((x) => order.get(x.sp.id))) });
+      }
+      units.sort((a, b) => a.rank - b.rank);
+      const counts = new Map();
+      for (const sl of same) counts.set(sl.p, (counts.get(sl.p) || 0) + 1);
+      const crops = [...counts.keys()].sort((a, b) => (b ? b.score : -Infinity) - (a ? a.score : -Infinity));
+      const put = (u, k) => {
+        const p = crops[0];
+        for (const sl of u.free.splice(0, k)) sl.p = p;
+        counts.set(p, counts.get(p) - k);
+        if (!counts.get(p)) crops.shift();
+      };
+      for (const u of units) {
+        while (u.free.length && crops.length) {
+          const n = counts.get(crops[0]);
+          if (u.free.length === 1 || n >= 2) put(u, Math.min(u.free.length, n));
+          else {
+            // One left of this crop: the nearest unpaired sprinkler takes it, or this pair splits.
+            const single = units.find((x) => x !== u && x.free.length === 1);
+            put(single || u, 1);
+          }
+        }
+      }
+    }
   }
 
   function autoPlan(sps = state.farm.sprinklers, fund = {}) {
@@ -763,6 +810,7 @@
         const grown = new Set([...growing].concat(slots.filter((sl) => sl.p).map((sl) => sl.p.crop.id)));
         poor[season].missing = [...new Set(must.filter((x) => !grown.has(x.crop.id)).map((x) => x.crop.name))];
       }
+      mirrorPicks(slots, order);
       have.clear();
       for (const sp of carried) addYield(busy.get(sp.id).pick, sp.tiles);
       slots.forEach(({ sp, p }) => {
@@ -1592,8 +1640,9 @@ $('#autoCarry').addEventListener('change', () => {
     const counts = new Map();
     for (const sp of sps) counts.set(sp.tiles, (counts.get(sp.tiles) || 0) + 1);
     const tiles = [...counts].sort((x, y) => y[1] - x[1])[0][0];
-    const need = minSprinklers(farm().auto.goal === 'minYield' ? tiles : 1);
-    const size = farm().auto.goal === 'minYield' ? ` of ${tiles} tiles` : '';
+    const byMins = minsOf(farm().auto).some(Boolean);
+    const need = minSprinklers(byMins ? tiles : 1);
+    const size = byMins ? ` of ${tiles} tiles` : '';
     msgs.push(`Not enough sprinklers for this in any combination: you need at least ${need == null ? 'more than 4096' : need} sprinklers${size} (you have ${sps.length}).`);
     if (leftOut) msgs.push(`Left out: ${leftOut}.`);
     if (under) msgs.push(`Below the minimum (with the safety margin): ${under}.`);

@@ -273,6 +273,10 @@
       const prodS = produceOf();
       check('min yield mode meets silver minimum', /Plan built for 16/.test($('#status').textContent) && Object.values(prodS).every((c) => c.every((x) => !x.low)) && prodS.Daisy[0].v[3] >= 200, $('#status').textContent + JSON.stringify(prodS));
       check('five quality minimums saved', Object.keys(JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.auto.min).join() === 'basic,bronze,silver,gold,osmium', '');
+      setMode('oneEach'); $('#btnAutoPlan').click();
+      const prod1 = produceOf();
+      check('one-of-every-quality mode gives each crop one of each quality', doc.querySelector('#minYieldOpts').hidden && /Plan built for 16/.test($('#status').textContent)
+        && Object.values(prod1).every((c) => c.every((x) => !x.v[0] || x.v.slice(1).every((n) => n >= 1))), $('#status').textContent + JSON.stringify(prod1));
       setMin('silver', 0); setMode('profit'); $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
 
       const fundText = (cls) => [...doc.querySelectorAll(`tr.${cls} td`)].map((td) => td.textContent.trim());
@@ -295,6 +299,11 @@
       const emptyAt = Object.keys(sp0).filter((k) => !sp0[k]);
       const filledAt = Object.keys(sp0).filter((k) => sp0[k]);
       check('fill from top center leaves far sprinklers empty', sp0.B1 && emptyAt.length && filledAt.every((k) => /^[BC][12]$/.test(k)), JSON.stringify(sp0));
+      $('#autoFillFrom').value = 'center'; fire($('#autoFillFrom'), 'change');
+      $('#btnAutoPlan').click();
+      const spC = springOf();
+      const mirrored = ['1', '2', '3', '4'].every((r) => spC['A' + r] === spC['D' + r]) && ['1', '2', '3', '4'].filter((r) => spC['B' + r] !== spC['C' + r]).length <= 1;
+      check('fill from center mirrors crops left to right', mirrored && new Set(Object.values(spC)).size > 1, JSON.stringify(spC));
       $('#autoFillFrom').value = 'corner'; fire($('#autoFillFrom'), 'change');
       const rowOf = (re) => [...doc.querySelectorAll('.farm-costs tbody tr')].find((tr) => re.test(tr.querySelector('th').textContent.trim()));
       const yearProfit = () => amount(rowOf(/^Profit$/).querySelectorAll('td')[4].textContent);
