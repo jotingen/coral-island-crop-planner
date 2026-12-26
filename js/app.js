@@ -204,7 +204,14 @@
     if (groups.length) s.farm.groups = groups;
     s.farm.sprinklers = sps;
     syncGrid(s.farm);
+    if (s.farm.auto.sfh || sps.some((sp) => sp.sfh)) s.settings.qualitySkill = false;
     return s;
+  }
+
+  // Quality Crop skill only works on hand harvests, so it and SFH are mutually exclusive.
+  function sfhTurnedOn() {
+    state.settings.qualitySkill = false;
+    $('#setQualitySkill').checked = false;
   }
 
   // ---------- Storage ----------
@@ -312,7 +319,13 @@
     on('#setReplant', (t) => { state.settings.replant = t.checked; });
     on('#setReapply', (t) => { state.settings.reapplyFertilizer = t.checked; });
     on('#setFlashRegrow', (t) => { state.settings.flashAffectsRegrowth = t.checked; });
-    on('#setQualitySkill', (t) => { state.settings.qualitySkill = t.checked; });
+    on('#setQualitySkill', (t) => {
+      state.settings.qualitySkill = t.checked;
+      if (t.checked) {
+        state.farm.auto.sfh = false;
+        for (const sp of state.farm.sprinklers) sp.sfh = false;
+      }
+    });
     on('#setFarmTiles', (t) => { state.settings.farmTiles = clampInt(t.value, 0, 100000, 0); t.value = state.settings.farmTiles; });
     $('#planName').addEventListener('change', (e) => { state.name = e.target.value.trim().slice(0, 60) || 'My plan'; e.target.value = state.name; persist(); });
   }
@@ -1210,6 +1223,7 @@ $('#btnAddGroup').addEventListener('click', () => {
 $('#autoSfh').addEventListener('change', () => {
   farm().auto.sfh = $('#autoSfh').checked;
   for (const sp of farm().sprinklers) sp.sfh = farm().auto.sfh;
+  if (farm().auto.sfh) sfhTurnedOn();
   changed();
 });
 $('#autoFert').addEventListener('change', () => {
@@ -1295,7 +1309,10 @@ $('#farmMap').addEventListener('click', (e) => {
         sp.type = t.value;
         sp.tiles = D.SPRINKLERS.find((x) => x.id === t.value).tiles;
       } else if (field === 'tiles') sp.tiles = clampInt(t.value, 1, 80, sp.tiles);
-      else if (field === 'sfh') sp.sfh = t.checked;
+      else if (field === 'sfh') {
+        sp.sfh = t.checked;
+        if (sp.sfh) sfhTurnedOn();
+      }
       else {
         const cfg = sp.seasons[t.dataset.season];
         cfg[field] = t.value;

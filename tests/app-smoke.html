@@ -265,6 +265,20 @@
       check('min yield shortfall gives sprinkler count', /you need at least \d+ sprinklers of \d+ tiles/.test($('#status').textContent) && /Below the minimum/.test($('#status').textContent), $('#status').textContent);
       setMin('osmium', 0); setMode('profit'); $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
 
+      const sfhBox = $('#autoSfh'), qBox = $('#setQualitySkill');
+      sfhBox.checked = true; fire(sfhBox, 'change');
+      qBox.checked = true; fire(qBox, 'change');
+      check('Quality Crop skill turns SFH off', !$('#autoSfh').checked, String($('#autoSfh').checked));
+      const spBox = doc.querySelector('[data-sp-field="sfh"]');
+      check('Quality Crop skill clears per-sprinkler SFH', spBox && !spBox.checked, String(spBox && spBox.checked));
+      $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
+      check('SFH turns Quality Crop skill off', !qBox.checked, String(qBox.checked));
+      qBox.checked = true; fire(qBox, 'change');
+      const spBox2 = doc.querySelector('[data-sp-field="sfh"]');
+      spBox2.checked = true; fire(spBox2, 'change');
+      check('per-sprinkler SFH turns Quality Crop skill off', !qBox.checked, String(qBox.checked));
+      $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
+
       check('no page errors', errors.length === 0, errors.join('; '));
       w.localStorage.clear();
     }
