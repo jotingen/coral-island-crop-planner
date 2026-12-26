@@ -28,15 +28,21 @@
     return Math.max(1, Math.round(days * (1 - (speed || 0))));
   }
 
-  function qualityOdds(seedUpgrade, fertilizerId) {
+  // qualitySkill: Farming's Quality Crop skill, a 10% chance to harvest one tier higher.
+  function qualityOdds(seedUpgrade, fertilizerId, qualitySkill) {
     const bySeed = D.QUALITY_ODDS[seedUpgrade] || D.QUALITY_ODDS.basic;
-    return bySeed[fertilizerId] || bySeed.none;
+    const base = bySeed[fertilizerId] || bySeed.none;
+    if (!qualitySkill) return base;
+    const top = base.length - 1;
+    const out = base.map((p, i) => (i < top ? p * 0.9 : p));
+    for (let i = 0; i < top; i++) out[i + 1] += base[i] * 0.1;
+    return out;
   }
 
   // Expected sale value of one harvested item, averaged over the quality odds.
   // The epsilon keeps float error (50 * 1.15 = 57.4999...) from rounding the wrong way.
-  function expectedPrice(sell, seedUpgrade, fertilizerId) {
-    const odds = qualityOdds(seedUpgrade, fertilizerId);
+  function expectedPrice(sell, seedUpgrade, fertilizerId, qualitySkill) {
+    const odds = qualityOdds(seedUpgrade, fertilizerId, qualitySkill);
     return D.QUALITY_TIERS.reduce((sum, tier, i) => sum + (odds[i] / 100) * Math.round(sell * tier.mult + 1e-9), 0);
   }
 
@@ -84,7 +90,9 @@
     }
 
     result.harvests = result.harvestDays.map((d) => toSeasonDay(seasons, d));
-    result.pricePerItem = expectedPrice(crop.sell, seedUpgrade, fert.kind === 'quality' ? fert.id : 'none');
+    const qFert = fert.kind === 'quality' ? fert.id : 'none';
+    result.qualityOdds = qualityOdds(seedUpgrade, qFert, opts.qualitySkill);
+    result.pricePerItem = expectedPrice(crop.sell, seedUpgrade, qFert, opts.qualitySkill);
     const revenue = result.harvestDays.length * result.pricePerItem;
     const cost = result.seedsBought * crop.seed + result.fertilizerUsed * fert.cost;
     result.perTile = { revenue, cost, profit: revenue - cost };

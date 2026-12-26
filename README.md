@@ -16,7 +16,14 @@ Open `index.html` in your browser by double-clicking it.
   - Auto SFH replants and fertilizes every fresh seed, so SFH sprinklers always replant and re-apply fertilizer. Sprinklers without SFH follow the global settings.
   - **Auto-plan crops** fills every sprinkler in every group.
     - With **Grow every crop each season** on, every crop available at your rank gets at least one sprinkler each season. A crop still growing from last season counts. These go on your smallest sprinklers, starting from the far end of the last group; every other sprinkler gets the best crop, in a block from A1. The best crop is skipped when growing it on every other sprinkler would carry too many into the next season (for example Hot pepper from Summer into Fall) and leave no room for that season's crops; the next best crop is used instead. If no combination fits, auto-plan says so, names the crops left out ("Not grown") and gives the fewest sprinklers needed. At Fertilizer II with Bronze seeds that is 6 at rank F, 12 at E, 19 at D, 21 at C and 22 at B, A and S.
-    - **Goal**: *Most gold* ranks crops by profit per season. *Gold per visit* divides by the days you must act: one load per crop with SFH, every plant and harvest day without it.
+    - **Layout mode**:
+      - *Most gold* ranks crops by profit per season.
+      - *Gold per visit* divides by the days you must act: one load per crop with SFH, every plant and harvest day without it.
+      - *Best return on seed cost* ranks crops by profit per gold spent on seeds and fertilizer, for when gold is short.
+      - *Most gold with minimum yields* first gives every crop enough sprinklers to reach your minimum expected items, gold-or-better items and osmium items each season (crops carried over count), then fills the rest with the best earner. Minimums that your seed upgrade and fertilizer can't reach (for example osmium without Fertilizer II) are reported; otherwise, if there aren't enough sprinklers, it gives how many you'd need.
+      - *Even produce* hands out sprinklers so every crop ends up with about the same number of items each season.
+    - **Expected produce per crop** (under the cost table) lists each crop's expected items, gold-or-better items and osmium items per season. With minimum yields, cells below a minimum are red.
+    - **Quality Crop skill** (settings bar): the Farming skill's 10% chance to harvest one quality tier higher. It only applies to hand harvests; Auto SFH harvests don't trigger it.
   - **Season guide** lists, for each season:
     - what to keep from last season;
     - what to load on day 1, and with how many seeds;

@@ -242,6 +242,29 @@
         check(`carry-over leaves room with ${c * r} sprinklers`, /Plan built for/.test($('#status').textContent), $('#status').textContent);
       }
 
+      // Layout modes. Produce table cell: "items · gold+ · osmium".
+      const produceOf = () => Object.fromEntries([...doc.querySelectorAll('#farmSummary details.produce tbody tr')].map((tr) => [tr.querySelector('th').textContent,
+        [...tr.querySelectorAll('td')].map((td) => ({ v: td.textContent.split('·').map((x) => parseFloat(x.replace(/,/g, '')) || 0), low: td.classList.contains('neg') }))]));
+      const setMode = (m) => { $('#autoGoal').value = m; fire($('#autoGoal'), 'change'); };
+      const setMin = (k, v) => { const el = doc.querySelector(`#minYieldOpts [data-min="${k}"]`); el.value = v; fire(el, 'change'); };
+      setGrp(0, 'cols', 4); setGrp(0, 'rows', 4);
+      setMode('even'); $('#btnAutoPlan').click();
+      const springItems = Object.values(produceOf()).map((c) => c[0].v[0]).filter((n) => n > 0);
+      check('even mode spreads produce across crops', springItems.length === 6 && Math.max(...springItems) / Math.min(...springItems) < 2.5, springItems.join());
+      check('min yield inputs hidden outside min mode', doc.querySelector('#minYieldOpts').hidden, '');
+      setMode('minYield');
+      check('min yield inputs shown', !doc.querySelector('#minYieldOpts').hidden, '');
+      $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
+      setMin('osmium', 5); $('#btnAutoPlan').click();
+      check('unreachable osmium reported', /Can't reach.*osmium/.test($('#status').textContent), $('#status').textContent);
+      $('#autoFert').value = 'fert3'; fire($('#autoFert'), 'change');
+      setMin('osmium', 100); $('#btnAutoPlan').click();
+      const prod = produceOf();
+      check('min yield mode meets osmium minimum', /Plan built for 16/.test($('#status').textContent) && Object.values(prod).every((c) => c.every((x) => !x.low)) && prod.Daisy[0].v[2] >= 100, $('#status').textContent + JSON.stringify(prod.Daisy));
+      setMin('osmium', 2000); $('#btnAutoPlan').click();
+      check('min yield shortfall gives sprinkler count', /you need at least \d+ sprinklers of \d+ tiles/.test($('#status').textContent) && /Below the minimum/.test($('#status').textContent), $('#status').textContent);
+      setMin('osmium', 0); setMode('profit'); $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
+
       check('no page errors', errors.length === 0, errors.join('; '));
       w.localStorage.clear();
     }
