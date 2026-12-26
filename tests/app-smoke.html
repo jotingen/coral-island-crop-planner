@@ -204,6 +204,17 @@
       check('online orders ignore closures', /Day 3 Wed/.test(shopCard('Summer')), shopCard('Summer').slice(0, 120));
       $('#shopComputer').checked = false; fire($('#shopComputer'), 'change');
       $('#startMode').value = 'running'; fire($('#startMode'), 'change');
+      const rank0 = $('#setRank').value;
+      $('#setRank').value = 'S'; fire($('#setRank'), 'change');
+      $('#autoFert').value = 'fert2'; fire($('#autoFert'), 'change');
+      autoBuild(10, 10, true);
+      $('#autoGoal').value = 'labor'; fire($('#autoGoal'), 'change');
+      $('#btnAutoPlan').click();
+      $('#shopComputer').checked = true; fire($('#shopComputer'), 'change');
+      check('online orders split above 20 item types', /place 2 orders/.test(shopCard('Fall')) && /Order 2/.test(shopCard('Fall')), shopCard('Fall').slice(0, 200));
+      $('#shopComputer').checked = false; fire($('#shopComputer'), 'change');
+      check('no order split when shopping in person', !/Order 2/.test(shopCard('Fall')), '');
+      $('#setRank').value = rank0; fire($('#setRank'), 'change');
       check('start settings autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.start.day === 3, '');
       autoBuild(2, 1, true);
       check('auto-plan reports too few sprinklers', /left out/.test($('#status').textContent), $('#status').textContent);

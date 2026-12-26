@@ -687,6 +687,7 @@
   // Sam's General Store: day 1 of every season is a Monday, closed Wednesdays. Festival days are
   // treated as closed when festivalsClosed is on (the safe assumption).
   const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const ORDER_MAX_TYPES = 20; // Sturdy computer: up to 20 different items per online order
   const weekday = (day) => WEEKDAYS[(day - 1) % 7];
   const FESTIVAL_DAYS = { spring: [10, 21], summer: [12, 27], fall: [15, 28], winter: [17, 18, 19, 20, 21, 28] };
 
@@ -764,8 +765,16 @@
         seasonTotal += total;
         const ahead = [...t.forDays].sort((a, b) => a - b).map((d) => `day ${d} (${closedReason(season, d)})`);
         const note = ahead.length ? `<div class="hint">Includes what you need on ${ahead.join(', ')}; the shop is closed then.</div>` : '';
+        const line = (it) => `${it.qty.toLocaleString()} ${esc(it.label)} <span class="hint">(${money(it.cost)})</span>`;
+        let list = items.map(line).join('<br>');
+        if (shop.computer && items.length > ORDER_MAX_TYPES) {
+          const orders = [];
+          for (let i = 0; i < items.length; i += ORDER_MAX_TYPES) orders.push(items.slice(i, i + ORDER_MAX_TYPES));
+          list = `<div class="hint">${items.length} item types: an online order holds up to ${ORDER_MAX_TYPES}, so place ${orders.length} orders.</div>` +
+            orders.map((o, i) => `<div class="order"><b>Order ${i + 1}</b><br>${o.map(line).join('<br>')}</div>`).join('');
+        }
         return `<tr><td class="left nowrap"><b>Day ${day}</b> ${weekday(day)}</td>
-          <td class="left">${items.map((it) => `${it.qty.toLocaleString()} ${esc(it.label)} <span class="hint">(${money(it.cost)})</span>`).join('<br>')}${note}</td>
+          <td class="left">${list}${note}</td>
           <td><strong>${money(total)}</strong></td></tr>`;
       }).join('');
       const body = rowsHtml
@@ -776,7 +785,7 @@
     const closedTip = Object.entries(FESTIVAL_DAYS).map(([s, d]) => `${cap(s)} ${d.join(', ')}`).join('; ');
     return `<details class="guide shop"${shopOpenDetails ? ' open' : ''}><summary>Shopping plan: what to buy each day</summary>
       <div class="controls shop-controls">
-        <label title="The Sturdy computer orders from Sam's at any time, delivered to your mailbox within seconds"><input id="shopComputer" type="checkbox"${shop.computer ? ' checked' : ''}> I order online (Sturdy computer)</label>
+        <label title="With a Sturdy computer you order from Sam's online at any time, including Wednesdays and festival days. The delivery bird brings it to your mailbox within seconds. Each order holds up to ${ORDER_MAX_TYPES} different items"><input id="shopComputer" type="checkbox"${shop.computer ? ' checked' : ''}> I have a Sturdy computer (order online any day)</label>
         <label title="Festival days: ${closedTip}"><input id="shopFestivals" type="checkbox"${shop.festivalsClosed ? ' checked' : ''}${shop.computer ? ' disabled' : ''}> Avoid festival days</label>
         <span class="hint">Sam's General Store: day 1 is a Monday; closed Wednesdays (days 3, 10, 17, 24). Seeds are only sold in season, so nothing is bought before its season starts.</span>
       </div>
