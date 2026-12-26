@@ -36,17 +36,16 @@ Open `index.html` in your browser by double-clicking it.
   - **Costs**: the summary shows the gold needed on the first day, the setup cost on each season's first day (for an SFH, everything loaded into its slots), each season's total cost and the year total. **Minimum on first day** is the cheaper way to start: seeds and fertilizer for just the first planting on every sprinkler. Load the SFH with only that, then buy the rest by the day shown, when the first replant or finisher is due.
   - **Shopping plan** lists what to buy on which day at Sam's General Store. Each buy day has one row per item. **This day** is what that day needs, and **Bulk: rest of season** is everything still needed that season, bought in one go that day, including that day's items. Both show `count (gold)`, and a **Gold** row totals each column. With an SFH you can load it all into the slots then and skip the later trips. Day 1 of each season is a Monday and the shop is closed Wednesdays. Festival days are avoided by default (you can turn this off). When the shop is closed on a day you need something, it is bought on the last open day before. Seeds are only sold in season, so nothing is bought before its season starts. Tick **I have a Sturdy computer** to order online on any day, including Wednesdays and festival days. An online order holds up to 20 different items, so a day that needs more is split into numbered orders. This can happen on day 1 of a season at high rank with "Grow every crop" and fertilizer.
   - All tiles under a sprinkler are assumed planted, so the SFH finisher trick works with exact seed counts.
-- **Compare crops**: choose a season, planting day, tile count and fertilizer to rank the crops by profit. Click a column to sort it. Use **+ Plan** to add a crop to your plan.
-- **My plan**: add and edit plantings, see totals, and check the calendar. Set **Farm tiles** to highlight days that use more tiles than you have.
+- **Compare crops**: choose a season, planting day, tile count and fertilizer to rank the crops by profit. Click a column to sort it.
 - **Fertilizer & data**: set fertilizer costs and see the quality price multipliers.
 
 ## Saving
 
-- **Autosave**: your current plan is saved in browser storage as you work.
-- **Save / Load / Delete**: keep several named plans in browser storage.
-- **Export file / Import file**: save a plan as a `.coral-plan.json` file and load it again. Use this for backups, for moving plans between browsers or PCs, or if your browser blocks storage for local files.
+- **Autosave**: your current farm is saved in browser storage as you work.
+- **Saved farms**: Save / Load / Delete keep several named farms in browser storage, for example one per game. Each holds everything: settings (town rank, seed upgrade, …), fertilizer costs, sprinkler groups and crops. **New** starts a blank farm with default settings.
+- **Export file / Import file**: save a farm as a `.coral-farm.json` file and load it again. Use this for backups, for moving farms between browsers or PCs, or if your browser blocks storage for local files.
 
-Browser storage belongs to one browser. Plans saved in Edge won't appear in Chrome, so use Export/Import to move them.
+Browser storage belongs to one browser. Farms saved in Edge won't appear in Chrome, so use Export/Import to move them.
 
 ## How it calculates
 
@@ -78,7 +77,7 @@ powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1
 ```
 
 - `tests/tests.html` checks the calculations against the wiki's published harvest counts and profit-per-day values.
-- `tests/app-smoke.html` drives the real page through compare, plan, farm groups and map, auto-plan, save, load, new, export and import. It restores your browser's saved plans when it finishes.
+- `tests/app-smoke.html` drives the real page through compare, farm groups and map, saved farms (save, load, new, export and import) and auto-plan. It restores your browser's saved farms when it finishes.
 
 You can also open either file in a browser to see the results.
 

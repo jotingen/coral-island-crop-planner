@@ -8,7 +8,7 @@
   <pre id="out">running…</pre>
   <iframe id="app" src="../index.html" style="width:1200px;height:800px"></iframe>
   <script>
-    // Drives the real page: compare -> add to plan -> save -> new -> load -> export -> import.
+    // Drives the real page: compare -> farm -> save -> new -> load -> export -> import -> auto-plan.
     // Run headless with --allow-file-access-from-files so the iframe is scriptable.
     const out = document.getElementById('out');
     const results = [];
@@ -36,23 +36,13 @@
       const doc = w.document;
       const $ = (s) => doc.querySelector(s);
       const fire = (el, type) => el.dispatchEvent(new w.Event(type, { bubbles: true }));
-      const planRows = () => doc.querySelectorAll('#planTable tbody tr[data-id]').length;
 
       const cmpRows = doc.querySelectorAll('#compareTable tbody tr').length;
       check('compare shows rank F spring crops', cmpRows === 6, `rows=${cmpRows}`);
       $('#cmpShowLocked').checked = true; fire($('#cmpShowLocked'), 'change');
       check('show locked adds crops', doc.querySelectorAll('#compareTable tbody tr').length === 16, '');
 
-      $('#cmpTiles').value = '12'; fire($('#cmpTiles'), 'change');
-      doc.querySelector('#compareTable button[data-add]').click();
-      check('+ Plan adds planting', planRows() === 1, `plan rows=${planRows()}`);
-      check('calendar renders', doc.querySelectorAll('#calendar table.cal').length === 1, '');
-
-      $('#addSeason').value = 'summer'; fire($('#addSeason'), 'change');
-      $('#addCrop').value = 'hot-pepper';
-      $('#btnAddPlanting').click();
-      check('add form adds planting', planRows() === 2, '');
-      check('hot pepper appears in summer and fall calendars', doc.querySelectorAll('#calendar table.cal').length === 3, `${doc.querySelectorAll('#calendar table.cal').length}`);
+      check('no My plan tab or + Plan buttons', !doc.querySelector('[data-tab="plan"]') && !doc.querySelector('#tab-plan') && !doc.querySelector('#compareTable button'), '');
 
       // Farm: sprinklers in grid groups, one crop per season.
       const setGrp = (i, field, v) => { const el = doc.querySelectorAll('#farmGroups [data-group]')[i].querySelector(`[data-group-field="${field}"]`); el.value = v; fire(el, 'change'); };
@@ -84,21 +74,21 @@
       setGrp(0, 'cols', '1');
       check('shrinking grid removes sprinkler', doc.querySelectorAll('#farmList .sprinkler').length === 1, '');
 
-      $('#planName').value = 'Test plan'; fire($('#planName'), 'change');
+      const spTiles = () => doc.querySelector('#farmList .sprinkler input[data-sp-field="tiles"]').value;
+      $('#farmName').value = 'Test farm'; fire($('#farmName'), 'change');
       $('#btnSave').click();
       const saves = JSON.parse(w.localStorage.getItem('coralIslandPlanner.saves') || '{}');
-      check('save writes named plan', saves['Test plan'] && saves['Test plan'].state.plantings.length === 2, '');
+      check('save writes named farm', saves['Test farm'] && saves['Test farm'].state.farm.sprinklers[0].tiles === 76 && /Test farm/.test($('#savedFarms').textContent), '');
 
       $('#btnNew').click();
-      check('new clears plan', planRows() === 0 && $('#planName').value === 'New plan', '');
-      check('new keeps compare tiles setting', $('#cmpShowLocked').checked === false, '');
+      check('new starts a default farm', $('#farmName').value === 'New farm' && spTiles() === '80' && !cropOf('spring') && $('#cmpShowLocked').checked === false, `${spTiles()} ${cropOf('spring')}`);
 
-      $('#savedPlans').value = 'Test plan';
+      $('#savedFarms').value = 'Test farm';
       $('#btnLoad').click();
-      check('load restores plan', planRows() === 2 && $('#planName').value === 'Test plan', `rows=${planRows()}`);
+      check('load restores farm', spTiles() === '76' && cropOf('spring') === 'cauliflower' && $('#farmName').value === 'Test farm' && $('#cmpShowLocked').checked, spTiles());
 
       const cur = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current'));
-      check('autosave current state', cur && cur.plantings.length === 2, '');
+      check('autosave current state', cur && cur.name === 'Test farm' && !('plantings' in cur), '');
 
       // Export: capture the blob instead of downloading.
       let exported = null;
@@ -109,31 +99,25 @@
       w.URL.createObjectURL = origCreate;
       const text = exported ? await exported.text() : '';
       const parsed = text ? JSON.parse(text) : {};
-      check('export produces plan JSON', parsed.app === 'coral-island-crop-planner' && parsed.plantings.length === 2 && parsed.farm.sprinklers.length === 1, '');
+      check('export produces farm JSON', parsed.app === 'coral-island-crop-planner' && parsed.name === 'Test farm' && parsed.farm.sprinklers.length === 1 && parsed.farm.sprinklers[0].tiles === 76, '');
 
-      // Import into a fresh plan.
+      // Import into a fresh farm.
       $('#btnNew').click();
       const dt = new w.DataTransfer();
-      dt.items.add(new w.File([text], 'test.coral-plan.json', { type: 'application/json' }));
+      dt.items.add(new w.File([text], 'test.coral-farm.json', { type: 'application/json' }));
       $('#fileImport').files = dt.files;
       fire($('#fileImport'), 'change');
       await waitFor(() => /Imported/.test($('#status').textContent));
-      check('import restores plan', planRows() === 2 && $('#planName').value === 'Test plan' && doc.querySelectorAll('#farmList .sprinkler').length === 1, `rows=${planRows()}`);
+      check('import restores farm', spTiles() === '76' && $('#farmName').value === 'Test farm' && doc.querySelectorAll('#farmList .sprinkler').length === 1, spTiles());
       $('#status').textContent = '';
 
-      // Bad import is rejected without wiping the plan.
+      // Bad import is rejected without wiping the farm.
       const dt2 = new w.DataTransfer();
       dt2.items.add(new w.File(['{"hello":1}'], 'bad.json', { type: 'application/json' }));
       $('#fileImport').files = dt2.files;
       fire($('#fileImport'), 'change');
       await waitFor(() => /Import failed/.test($('#status').textContent));
-      check('bad import rejected', planRows() === 2 && /Import failed/.test($('#status').textContent), $('#status').textContent);
-
-      // Editing a planting's season switches to a valid crop.
-      const seasonSel = doc.querySelector('#planTable tbody tr[data-id] select[data-field="season"]');
-      seasonSel.value = 'winter'; fire(seasonSel, 'change');
-      const cropSel = doc.querySelector('#planTable tbody tr[data-id] select[data-field="cropId"]');
-      check('season change picks a valid crop', ['cotton', 'snowdrop', 'tea-leaf'].includes(cropSel.value), cropSel.value);
+      check('bad import rejected', spTiles() === '76' && /Import failed/.test($('#status').textContent), $('#status').textContent);
 
       // Fertilizer assumptions edit + reset.
       const fcost = doc.querySelector('#fertTable input[data-fert="fert3"][data-prop="cost"]');
@@ -142,9 +126,9 @@
       $('#btnResetFert').click();
       check('reset fertilizer defaults', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).fertilizers.fert3.cost === w.CIData.FERTILIZERS.find((f) => f.id === 'fert3').cost, '');
 
-      $('#savedPlans').value = 'Test plan';
+      $('#savedFarms').value = 'Test farm';
       $('#btnDelete').click();
-      check('delete removes save', !JSON.parse(w.localStorage.getItem('coralIslandPlanner.saves'))['Test plan'], '');
+      check('delete removes save', !JSON.parse(w.localStorage.getItem('coralIslandPlanner.saves'))['Test farm'] && /No saved farms/.test($('#savedFarms').textContent), '');
 
       // Auto-plan: every crop at least once per season, best crop on the rest.
       const autoBuild = (cols, rows, cover) => {

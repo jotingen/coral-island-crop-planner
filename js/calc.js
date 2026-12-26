@@ -102,23 +102,6 @@
     return { season: seasons[Math.floor((relDay - 1) / D.SEASON_DAYS)], day: ((relDay - 1) % D.SEASON_DAYS) + 1, rel: relDay };
   }
 
-  // Per-day tile state for calendars: 'plant', 'grow', 'harvest', or 'dead' (never matures).
-  function occupancy(result) {
-    const out = [];
-    if (!result.plantable) return out;
-    const end = result.harvestDays.length ? result.harvestDays[result.harvestDays.length - 1] : result.lastDay;
-    const plants = new Set(result.plantDays);
-    const harvests = new Set(result.harvestDays);
-    for (let r = result.day; r <= end; r++) {
-      let kind = 'grow';
-      if (!result.harvestDays.length) kind = 'dead';
-      else if (harvests.has(r)) kind = 'harvest';
-      else if (plants.has(r)) kind = 'plant';
-      out.push(Object.assign(toSeasonDay(result.seasons, r), { kind }));
-    }
-    return out;
-  }
-
   // Per-tile revenue/cost/profit of a result split by the season each harvest or planting falls in.
   function seasonBreakdown(result) {
     const out = {};
@@ -157,7 +140,7 @@
       .sort((a, b) => b.r.profit - a.r.profit);
   }
 
-  const CALC = { rankAllows, lifeSeasons, qualityOdds, expectedPrice, simulate, occupancy, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
+  const CALC = { rankAllows, lifeSeasons, qualityOdds, expectedPrice, simulate, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else root.CICalc = CALC;

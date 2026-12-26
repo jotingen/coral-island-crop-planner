@@ -10,15 +10,15 @@
   <header class="topbar">
     <h1>🌺 Coral Island Crop Planner</h1>
     <div class="savebar">
-      <label>Plan name <input id="planName" type="text" maxlength="60"></label>
+      <label title="One saved farm per game, for example each save file you play">Farm name <input id="farmName" type="text" maxlength="60"></label>
       <button id="btnSave" type="button">Save</button>
-      <select id="savedPlans" aria-label="Saved plans"></select>
+      <select id="savedFarms" aria-label="Saved farms"></select>
       <button id="btnLoad" type="button">Load</button>
       <button id="btnDelete" type="button">Delete</button>
-      <button id="btnNew" type="button">New</button>
+      <button id="btnNew" type="button" title="Start a new farm with default settings">New</button>
       <span class="sep"></span>
-      <button id="btnExport" type="button" title="Download this plan as a file">Export file</button>
-      <label class="button" title="Load a plan from an exported file">Import file<input id="fileImport" type="file" accept=".json,application/json" hidden></label>
+      <button id="btnExport" type="button" title="Download this farm as a file">Export file</button>
+      <label class="button" title="Load a farm from an exported file">Import file<input id="fileImport" type="file" accept=".json,application/json" hidden></label>
     </div>
     <div id="status" role="status" aria-live="polite"></div>
   </header>
@@ -29,13 +29,11 @@
     <label title="Single-harvest crops are replanted on harvest day while they can still mature"><input id="setReplant" type="checkbox"> Replant after harvest</label>
     <label title="Off = one fertilizer per tile lasts through replants"><input id="setReapply" type="checkbox"> Re-apply fertilizer on replant</label>
     <label title="Farming skill Quality Crop: 10% chance to harvest one quality tier higher. It only works when you harvest by hand; Auto SFH harvests don't trigger it"><input id="setQualitySkill" type="checkbox"> Quality Crop skill</label>
-    <label title="Highlights days in the plan calendar that use more tiles than this. 0 = no limit">Farm tiles <input id="setFarmTiles" type="number" min="0" step="1"></label>
   </section>
 
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" data-tab="farm">My farm</button>
     <button type="button" role="tab" data-tab="compare">Compare crops</button>
-    <button type="button" role="tab" data-tab="plan">My plan</button>
     <button type="button" role="tab" data-tab="assumptions">Fertilizer &amp; data</button>
   </nav>
 
@@ -117,36 +115,11 @@
             <th data-sort="profit">Profit</th>
             <th data-sort="profitPerDay" title="Profit per tile per day, from planting day to end of the crop's season(s)">Profit/tile/day</th>
             <th data-sort="delta" title="Profit change versus no fertilizer">vs no fert.</th>
-            <th></th>
           </tr></thead>
           <tbody></tbody>
         </table>
       </div>
       <p class="hint">Revenue uses the expected sale price for your seed upgrade and fertilizer quality odds. Multi-season crops (e.g. Hot pepper) keep producing into the next season.</p>
-    </section>
-
-    <section id="tab-plan" class="tab panel">
-      <div class="controls">
-        <label>Season <select id="addSeason"></select></label>
-        <label>Day <input id="addDay" type="number" min="1" max="28" value="1"></label>
-        <label>Crop <select id="addCrop"></select></label>
-        <label>Tiles <input id="addTiles" type="number" min="1" step="1" value="10"></label>
-        <label>Fertilizer <select id="addFert"></select></label>
-        <button id="btnAddPlanting" type="button">Add planting</button>
-      </div>
-      <div class="table-wrap">
-        <table id="planTable" class="data">
-          <thead><tr>
-            <th>Season</th><th>Day</th><th>Crop</th><th>Tiles</th><th>Fertilizer</th>
-            <th>Harvests</th><th>Harvest days</th><th>Cost</th><th>Revenue</th><th>Profit</th><th></th>
-          </tr></thead>
-          <tbody></tbody>
-          <tfoot></tfoot>
-        </table>
-      </div>
-      <h2>Calendar</h2>
-      <p class="hint"><span class="swatch plant"></span> planted <span class="swatch grow"></span> growing <span class="swatch harvest"></span> harvest <span class="swatch dead"></span> won't mature</p>
-      <div id="calendar"></div>
     </section>
 
     <section id="tab-assumptions" class="tab panel">

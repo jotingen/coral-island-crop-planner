@@ -7,11 +7,6 @@
   --accent-dark: #e0603f;
   --sea: #1e9aa0;
   --line: #d6e8e6;
-  --plant: #8fd3a8;
-  --grow: #cdeedb;
-  --harvest: #ffb347;
-  --dead: #e9b8b8;
-  --over: #ffd6d6;
 }
 
 * { box-sizing: border-box; }
@@ -88,24 +83,6 @@ table.data td.left { text-align: left; }
 .badge { font-size: 11px; padding: 1px 5px; border-radius: 8px; background: #eee; color: #666; margin-left: 4px; }
 .badge.warn { background: #fde2d6; color: #a3401f; }
 .days { white-space: normal; max-width: 280px; text-align: left !important; font-size: 12px; color: var(--muted); }
-
-.cal-season { margin-bottom: 14px; }
-.cal-season h3 { font-size: 14px; margin: 8px 0 4px; text-transform: capitalize; }
-table.cal { border-collapse: collapse; font-size: 11px; }
-table.cal th, table.cal td { border: 1px solid var(--line); width: 22px; height: 20px; text-align: center; padding: 0; }
-table.cal th.label, table.cal td.label { width: auto; min-width: 140px; text-align: left; padding: 0 6px; white-space: nowrap; }
-table.cal td.plant { background: var(--plant); }
-table.cal td.grow { background: var(--grow); }
-table.cal td.harvest { background: var(--harvest); font-weight: 700; }
-table.cal td.dead { background: var(--dead); }
-table.cal td.over { background: var(--over); color: #a3401f; font-weight: 700; }
-table.cal tr.usage td { color: var(--muted); }
-
-.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: middle; margin-left: 8px; }
-.swatch.plant { background: var(--plant); }
-.swatch.grow { background: var(--grow); }
-.swatch.harvest { background: var(--harvest); }
-.swatch.dead { background: var(--dead); }
 
 #farmSummary { margin: 6px 0 12px; }
 .sprinkler { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; }

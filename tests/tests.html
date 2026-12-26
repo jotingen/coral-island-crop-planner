@@ -77,10 +77,6 @@
       check('quality odds sum to 100', Object.values(D.QUALITY_ODDS).every((s) => Object.values(s).every((o) => Math.abs(o.reduce((a, b) => a + b) - 100) < 1e-9)), '');
       check('price rounding (50 x 1.15 = 58)', Math.abs(C.expectedPrice(50, 'gold', 'none') - (0.10 * 58 + 0.20 * 65 + 0.55 * 75 + 0.15 * 100)) < 1e-9, `got ${C.expectedPrice(50, 'gold', 'none')}`);
 
-      // Occupancy for the calendar.
-      const occ = C.occupancy(sim('potato', 'spring', 1, { replant: false }));
-      check('occupancy plant..harvest', occ.length === 6 && occ[0].kind === 'plant' && occ[5].kind === 'harvest', JSON.stringify(occ.map((o) => o.kind)));
-      check('occupancy dead crop', C.occupancy(late).every((o) => o.kind === 'dead'), '');
 
       // Farm planning: maxSeasons caps carry-over, season split, finisher crops.
       check('maxSeasons 1 keeps hot pepper in summer', sim('hot-pepper', 'summer', 1, { maxSeasons: 1 }).seasons.join() === 'summer', '');

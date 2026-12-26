@@ -47,11 +47,10 @@
     const s = {
       app: APP_ID,
       version: STATE_VERSION,
-      name: 'My plan',
-      settings: { rank: 'F', seedUpgrade: 'basic', replant: true, reapplyFertilizer: true, qualitySkill: false, farmTiles: 0 },
+      name: 'My farm',
+      settings: { rank: 'F', seedUpgrade: 'basic', replant: true, reapplyFertilizer: true, qualitySkill: false },
       compare: { season: 'spring', day: 1, tiles: 1, fertilizer: 'none', showLocked: false, sortKey: 'profitPerDay', sortDir: -1 },
       fertilizers: defaultFertilizers(),
-      plantings: [],
       farm: { groups: [defaultGroup()], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), view: 'spring' },
     };
     syncGrid(s.farm);
@@ -151,7 +150,6 @@
     if (D.RANKS.includes(rs.rank)) s.settings.rank = rs.rank;
     if (D.SEED_UPGRADES.some((u) => u.id === rs.seedUpgrade)) s.settings.seedUpgrade = rs.seedUpgrade;
     for (const k of ['replant', 'reapplyFertilizer', 'qualitySkill']) if (typeof rs[k] === 'boolean') s.settings[k] = rs[k];
-    s.settings.farmTiles = clampInt(rs.farmTiles, 0, 100000, 0);
 
     const rc = raw.compare || {};
     if (D.SEASONS.includes(rc.season)) s.compare.season = rc.season;
@@ -169,18 +167,6 @@
       if (Number.isFinite(v.cost) && v.cost >= 0) s.fertilizers[f.id].cost = v.cost;
     }
 
-    if (Array.isArray(raw.plantings)) {
-      s.plantings = raw.plantings
-        .filter((p) => p && D.CROPS_BY_ID[p.cropId] && D.SEASONS.includes(p.season))
-        .map((p) => ({
-          id: typeof p.id === 'string' ? p.id : newId(),
-          season: p.season,
-          day: clampInt(p.day, 1, D.SEASON_DAYS, 1),
-          cropId: p.cropId,
-          tiles: clampInt(p.tiles, 1, 100000, 1),
-          fertilizer: D.FERTILIZERS.some((f) => f.id === p.fertilizer) ? p.fertilizer : 'none',
-        }));
-    }
     const rfarm = raw.farm || {};
     const ra = rfarm.auto || {};
     if (typeof ra.sfh === 'boolean') s.farm.auto.sfh = ra.sfh;
@@ -285,28 +271,17 @@
     D.CROPS.filter((c) => c.seasons.includes(season)).map((c) => [c.id, c.name + (C.rankAllows(c.rank, state.settings.rank) ? '' : ` (rank ${c.rank})`)]),
     sel,
   );
-  const harvestText = (r) => {
-    if (!r.harvests.length) return '';
-    const parts = [];
-    let cur = null;
-    for (const h of r.harvests) {
-      if (!cur || cur.season !== h.season) parts.push(cur = { season: h.season, days: [] });
-      cur.days.push(h.day);
-    }
-    return parts.map((p) => `${SEASON_ABBR[p.season]} ${p.days.join(', ')}`).join(' · ');
-  };
   const signClass = (n) => (n < 0 ? 'neg' : n > 0 ? 'pos' : '');
 
   // ---------- Settings ----------
 
   function renderSettings() {
-    $('#planName').value = state.name;
+    $('#farmName').value = state.name;
     $('#setRank').innerHTML = options(D.RANKS.map((r) => [r, r]), state.settings.rank);
     $('#setSeedUpgrade').innerHTML = options(D.SEED_UPGRADES.map((u) => [u.id, u.name]), state.settings.seedUpgrade);
     $('#setReplant').checked = state.settings.replant;
     $('#setReapply').checked = state.settings.reapplyFertilizer;
     $('#setQualitySkill').checked = state.settings.qualitySkill;
-    $('#setFarmTiles').value = state.settings.farmTiles;
   }
 
   function bindSettings() {
@@ -316,8 +291,7 @@
     on('#setReplant', (t) => { state.settings.replant = t.checked; });
     on('#setReapply', (t) => { state.settings.reapplyFertilizer = t.checked; });
     on('#setQualitySkill', (t) => { state.settings.qualitySkill = t.checked; });
-    on('#setFarmTiles', (t) => { state.settings.farmTiles = clampInt(t.value, 0, 100000, 0); t.value = state.settings.farmTiles; });
-    $('#planName').addEventListener('change', (e) => { state.name = e.target.value.trim().slice(0, 60) || 'My plan'; e.target.value = state.name; persist(); });
+    $('#farmName').addEventListener('change', (e) => { state.name = e.target.value.trim().slice(0, 60) || 'My farm'; e.target.value = state.name; persist(); });
   }
 
   // ---------- Compare ----------
@@ -365,9 +339,8 @@
         <td class="${signClass(r.profit)}">${money(r.profit)}</td>
         <td class="${signClass(r.profitPerDay)}">${r.profitPerDay.toFixed(2)}</td>
         <td class="${signClass(delta)}">${c.fertilizer === 'none' ? '—' : (delta > 0 ? '+' : '') + money(delta)}</td>
-        <td><button type="button" class="small" data-add="${crop.id}" title="Add to My plan">+ Plan</button></td>
       </tr>`;
-    }).join('') || '<tr><td colspan="13">No crops available. Try another season or tick "Show crops above my rank".</td></tr>';
+    }).join('') || '<tr><td colspan="12">No crops available. Try another season or tick "Show crops above my rank".</td></tr>';
   }
 
   function bindCompare() {
@@ -386,16 +359,6 @@
       else { state.compare.sortKey = k; state.compare.sortDir = k === 'name' || k === 'rank' ? 1 : -1; }
       persist();
       renderCompare();
-    });
-
-    $('#compareTable tbody').addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-add]');
-      if (!btn) return;
-      const c = state.compare;
-      state.plantings.push({ id: newId(), season: c.season, day: c.day, cropId: btn.dataset.add, tiles: c.tiles, fertilizer: c.fertilizer });
-      persist();
-      renderPlan();
-      setStatus(`Added ${D.CROPS_BY_ID[btn.dataset.add].name} to plan`);
     });
   }
 
@@ -1370,118 +1333,6 @@ $('#farmMap').addEventListener('click', (e) => {
     });
   }
 
-  // ---------- Plan ----------
-
-  const addForm = { season: 'spring' };
-
-  function renderAddForm() {
-    const cropSel = $('#addCrop');
-    const prevCrop = cropSel.value;
-    $('#addSeason').innerHTML = seasonOptions(addForm.season);
-    cropSel.innerHTML = cropOptions(addForm.season, prevCrop);
-    $('#addFert').innerHTML = fertOptions($('#addFert').value || 'none');
-  }
-
-  function renderPlan() {
-    renderAddForm();
-    const results = state.plantings.map((p) => ({ p, r: simulate(D.CROPS_BY_ID[p.cropId], p.season, p.day, p.tiles, p.fertilizer) }));
-
-    $('#planTable tbody').innerHTML = results.map(({ p, r }) => {
-      const crop = D.CROPS_BY_ID[p.cropId];
-      const locked = !C.rankAllows(crop.rank, state.settings.rank);
-      const flags = (locked ? `<span class="badge warn">needs rank ${crop.rank}</span>` : '') + (!r.harvestDays.length ? '<span class="badge warn">won\'t mature</span>' : '');
-      return `<tr data-id="${esc(p.id)}">
-        <td><select data-field="season">${seasonOptions(p.season)}</select></td>
-        <td><input data-field="day" type="number" min="1" max="28" value="${p.day}"></td>
-        <td class="left"><select data-field="cropId">${cropOptions(p.season, p.cropId)}</select>${flags}</td>
-        <td><input data-field="tiles" type="number" min="1" step="1" value="${p.tiles}"></td>
-        <td><select data-field="fertilizer">${fertOptions(p.fertilizer)}</select></td>
-        <td>${r.harvestDays.length}</td>
-        <td class="days">${esc(harvestText(r))}</td>
-        <td>${money(r.cost)}</td>
-        <td>${money(r.revenue)}</td>
-        <td class="${signClass(r.profit)}">${money(r.profit)}</td>
-        <td><button type="button" class="ghost small" data-del="${esc(p.id)}" title="Remove">✕</button></td>
-      </tr>`;
-    }).join('') || '<tr><td colspan="11">No plantings yet. Add one above, or use "+ Plan" on the Compare tab.</td></tr>';
-
-    const tot = results.reduce((a, { r }) => ({ cost: a.cost + r.cost, revenue: a.revenue + r.revenue, profit: a.profit + r.profit }), { cost: 0, revenue: 0, profit: 0 });
-    $('#planTable tfoot').innerHTML = results.length
-      ? `<tr><td colspan="7">Total (${results.length} planting${results.length === 1 ? '' : 's'})</td><td>${money(tot.cost)}</td><td>${money(tot.revenue)}</td><td class="${signClass(tot.profit)}">${money(tot.profit)}</td><td></td></tr>`
-      : '';
-
-    renderCalendar(results);
-  }
-
-  function renderCalendar(results) {
-    const days = Array.from({ length: D.SEASON_DAYS }, (_, i) => i + 1);
-    const limit = state.settings.farmTiles;
-    const html = D.SEASONS.map((season) => {
-      const rows = [];
-      const usage = new Array(D.SEASON_DAYS + 1).fill(0);
-      for (const { p, r } of results) {
-        const cells = {};
-        for (const o of C.occupancy(r)) if (o.season === season) { cells[o.day] = o.kind; usage[o.day] += p.tiles; }
-        if (!Object.keys(cells).length) continue;
-        const name = D.CROPS_BY_ID[p.cropId].name;
-        const label = `${esc(name)} ×${p.tiles}${p.season !== season ? ` <span class="badge">from ${cap(p.season)}</span>` : ''}`;
-        rows.push(`<tr><td class="label">${label}</td>${days.map((d) => {
-          const k = cells[d];
-          return `<td class="${k || ''}" title="${k ? `${cap(season)} ${d}: ${k}` : ''}">${k === 'harvest' ? 'H' : k === 'plant' ? 'P' : ''}</td>`;
-        }).join('')}</tr>`);
-      }
-      if (!rows.length) return '';
-      const usageRow = `<tr class="usage"><td class="label">Tiles in use${limit ? ` (of ${limit})` : ''}</td>${days.map((d) => `<td class="${limit && usage[d] > limit ? 'over' : ''}">${usage[d] || ''}</td>`).join('')}</tr>`;
-      return `<div class="cal-season"><h3>${season}</h3><div class="table-wrap"><table class="cal">
-        <thead><tr><th class="label"></th>${days.map((d) => `<th>${d}</th>`).join('')}</tr></thead>
-        <tbody>${rows.join('')}${usageRow}</tbody></table></div></div>`;
-    }).join('');
-    $('#calendar').innerHTML = html || '<p class="hint">Add plantings to see them on the calendar.</p>';
-  }
-
-  function bindPlan() {
-    $('#addSeason').addEventListener('change', (e) => { addForm.season = e.target.value; renderAddForm(); });
-    $('#btnAddPlanting').addEventListener('click', () => {
-      const cropId = $('#addCrop').value;
-      if (!D.CROPS_BY_ID[cropId]) return;
-      state.plantings.push({
-        id: newId(),
-        season: addForm.season,
-        day: clampInt($('#addDay').value, 1, D.SEASON_DAYS, 1),
-        cropId,
-        tiles: clampInt($('#addTiles').value, 1, 100000, 1),
-        fertilizer: $('#addFert').value,
-      });
-      persist();
-      renderPlan();
-    });
-
-    const tbody = $('#planTable tbody');
-    tbody.addEventListener('change', (e) => {
-      const field = e.target.dataset.field;
-      const tr = e.target.closest('tr[data-id]');
-      if (!field || !tr) return;
-      const p = state.plantings.find((x) => x.id === tr.dataset.id);
-      if (!p) return;
-      const v = e.target.value;
-      if (field === 'day') p.day = clampInt(v, 1, D.SEASON_DAYS, 1);
-      else if (field === 'tiles') p.tiles = clampInt(v, 1, 100000, 1);
-      else if (field === 'season') {
-        p.season = v;
-        if (!D.CROPS_BY_ID[p.cropId].seasons.includes(v)) p.cropId = D.CROPS.find((c) => c.seasons.includes(v)).id;
-      } else p[field] = v;
-      persist();
-      renderPlan();
-    });
-    tbody.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-del]');
-      if (!btn) return;
-      state.plantings = state.plantings.filter((x) => x.id !== btn.dataset.del);
-      persist();
-      renderPlan();
-    });
-  }
-
   // ---------- Assumptions ----------
 
   function renderAssumptions() {
@@ -1516,15 +1367,16 @@ $('#farmMap').addEventListener('click', (e) => {
     });
   }
 
-  // ---------- Save / restore ----------
+  // ---------- Saved farms ----------
+  // Each saved farm is the whole state (settings, fertilizer costs, sprinklers), e.g. one per game.
 
   function renderSaves() {
     const saves = getSaves();
     const names = Object.keys(saves).sort((a, b) => a.localeCompare(b));
-    $('#savedPlans').innerHTML = names.length
+    $('#savedFarms').innerHTML = names.length
       ? options(names.map((n) => [n, `${n} (${new Date(saves[n].savedAt).toLocaleDateString()})`]), state.name)
-      : '<option value="">No saved plans</option>';
-    for (const id of ['#btnSave', '#btnLoad', '#btnDelete', '#savedPlans']) $(id).disabled = !storageOk;
+      : '<option value="">No saved farms</option>';
+    for (const id of ['#btnSave', '#btnLoad', '#btnDelete', '#savedFarms']) $(id).disabled = !storageOk;
     $('#btnLoad').disabled = $('#btnDelete').disabled = !storageOk || !names.length;
   }
 
@@ -1537,9 +1389,9 @@ $('#farmMap').addEventListener('click', (e) => {
 
   function bindSaves() {
     $('#btnSave').addEventListener('click', () => {
-      state.name = $('#planName').value.trim().slice(0, 60) || 'My plan';
+      state.name = $('#farmName').value.trim().slice(0, 60) || 'My farm';
       const saves = getSaves();
-      if (saves[state.name] && !confirm(`Overwrite saved plan "${state.name}"?`)) return;
+      if (saves[state.name] && !confirm(`Overwrite saved farm "${state.name}"?`)) return;
       saves[state.name] = { savedAt: new Date().toISOString(), state };
       if (writeJson(KEY_SAVES, saves)) {
         persist();
@@ -1548,44 +1400,38 @@ $('#farmMap').addEventListener('click', (e) => {
       }
     });
     $('#btnLoad').addEventListener('click', () => {
-      const name = $('#savedPlans').value;
+      const name = $('#savedFarms').value;
       const entry = getSaves()[name];
       if (!entry) return;
-      if (!confirm(`Load "${name}"? Unsaved changes to the current plan will be lost.`)) return;
+      if (!confirm(`Load "${name}"? Unsaved changes to the current farm will be lost.`)) return;
       loadState(entry.state, `Loaded "${name}"`);
     });
     $('#btnDelete').addEventListener('click', () => {
-      const name = $('#savedPlans').value;
+      const name = $('#savedFarms').value;
       const saves = getSaves();
-      if (!saves[name] || !confirm(`Delete saved plan "${name}"?`)) return;
+      if (!saves[name] || !confirm(`Delete saved farm "${name}"?`)) return;
       delete saves[name];
       writeJson(KEY_SAVES, saves);
       renderSaves();
       setStatus(`Deleted "${name}"`);
     });
     $('#btnNew').addEventListener('click', () => {
-      if (!confirm('Start a new empty plan? Unsaved changes to the current plan will be lost.')) return;
+      if (!confirm('Start a new farm with default settings? Unsaved changes to the current farm will be lost.')) return;
       const fresh = defaultState();
-      fresh.settings = state.settings;
-      fresh.fertilizers = state.fertilizers;
-      fresh.farm.groups = state.farm.groups.map((g) => Object.assign({}, g));
-      fresh.farm.auto = Object.assign({}, state.farm.auto);
-      fresh.farm.sprinklers = [];
-      syncGrid(fresh.farm);
-      fresh.name = 'New plan';
-      loadState(fresh, 'Started a new plan');
+      fresh.name = 'New farm';
+      loadState(fresh, 'Started a new farm');
     });
     $('#btnExport').addEventListener('click', () => {
       const data = JSON.stringify(Object.assign({}, state, { app: APP_ID, version: STATE_VERSION, exportedAt: new Date().toISOString() }), null, 2);
       const blob = new Blob([data], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `${state.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'plan'}.coral-plan.json`;
+      a.download = `${state.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'farm'}.coral-farm.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      setStatus('Exported plan file');
+      setStatus('Exported farm file');
     });
     $('#fileImport').addEventListener('change', (e) => {
       const file = e.target.files[0];
@@ -1622,7 +1468,6 @@ $('#farmMap').addEventListener('click', (e) => {
   function renderData() {
     renderFarm();
     renderCompare();
-    renderPlan();
     renderAssumptions();
   }
 
@@ -1640,12 +1485,12 @@ $('#farmMap').addEventListener('click', (e) => {
   bindSettings();
   bindFarm();
   bindCompare();
-  bindPlan();
   bindAssumptions();
   bindSaves();
   renderAll();
   let initialTab = 'farm';
   try { initialTab = sessionStorage.getItem('coralIslandPlanner.tab') || 'farm'; } catch (e) { /* ignore */ }
+  if (!document.getElementById(`tab-${initialTab}`)) initialTab = 'farm';
   showTab(initialTab);
-  if (!storageOk) setStatus('Browser storage is unavailable here. Use Export/Import file to keep your plans.', true);
+  if (!storageOk) setStatus('Browser storage is unavailable here. Use Export/Import file to keep your farms.', true);
 })();
