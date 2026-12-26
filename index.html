@@ -28,7 +28,6 @@
     <label>Seed upgrade (Ling's Lab) <select id="setSeedUpgrade"></select></label>
     <label title="Single-harvest crops are replanted on harvest day while they can still mature"><input id="setReplant" type="checkbox"> Replant after harvest</label>
     <label title="Off = one fertilizer per tile lasts through replants"><input id="setReapply" type="checkbox"> Re-apply fertilizer on replant</label>
-    <label title="Flash fertilizer gives a random chance to speed up each growth stage (the planner uses the average speed-up from the Fertilizer &amp; data tab, first growth only). A tile holds one fertilizer, so Flash and quality fertilizer can't be combined. Flash is never used with Auto SFH, since an SFH load needs fixed harvest days"><input id="setAllowFlash" type="checkbox"> Allow Flash fertilizer</label>
     <label title="Farming skill Quality Crop: 10% chance to harvest one quality tier higher. It only works when you harvest by hand; Auto SFH harvests don't trigger it"><input id="setQualitySkill" type="checkbox"> Quality Crop skill</label>
     <label title="Highlights days in the plan calendar that use more tiles than this. 0 = no limit">Farm tiles <input id="setFarmTiles" type="number" min="0" step="1"></label>
   </section>
@@ -49,7 +48,6 @@
           <button id="btnAddGroup" type="button" class="small" title="Add another block of sprinklers, e.g. a 4×2 of Sprinkler II next to a 3×3 of Sprinkler III">+ Add group</button>
           <label><input id="autoSfh" type="checkbox" checked> Auto SFH</label>
           <label>Fertilizer <select id="autoFert"></select></label>
-          <span id="autoFlashNote" class="hint" hidden></span>
         </div>
         <div class="controls">
           <label title="How auto-plan picks crops. Most gold: highest profit per season. Gold per visit: profit divided by the days you must act (SFH: one load per crop; manual: every plant/harvest day). Best return on seed cost: profit per gold spent on seeds and fertilizer, for when gold is short. Most gold with minimum yields: first grows enough of every crop to reach the minimums below, then the best earner. Even produce: about the same number of items of every crop">Layout mode
@@ -64,13 +62,15 @@
           <button id="btnAutoPlan" type="button">Auto-plan crops</button>
         </div>
         <div class="controls" id="minYieldOpts">
-          <span title="Expected harvest of every crop, each season it grows. Quality odds come from your seed upgrade, fertilizer and the Quality Crop skill (hand harvest only)">Minimum per crop each season:</span>
-          <label>Items <input data-min="any" type="number" min="0" step="1"></label>
-          <label>Gold or better <input data-min="gold" type="number" min="0" step="1"></label>
+          <span title="Expected harvest of every crop, each season it grows. Quality odds come from your seed upgrade, fertilizer and the Quality Crop skill (hand harvest only)">Minimum per crop each season, by quality:</span>
+          <label>Basic <input data-min="basic" type="number" min="0" step="1"></label>
+          <label>Bronze <input data-min="bronze" type="number" min="0" step="1"></label>
+          <label>Silver <input data-min="silver" type="number" min="0" step="1"></label>
+          <label>Gold <input data-min="gold" type="number" min="0" step="1"></label>
           <label>Osmium <input data-min="osmium" type="number" min="0" step="1"></label>
         </div>
         <div class="controls">
-          <label title="Running for years: a steady year where multi-season crops carry over. Fresh start: a new farm or a rebuilt layout, so nothing is in the ground before the start date">Farm
+          <label title="Running for years: a steady year where multi-season crops carry over. Fresh start: a new farm or a rebuilt layout, so nothing is in the ground before the start date. Only the start season changes; later seasons start on day 1 as usual">Farm
             <select id="startMode"><option value="running">Running for years</option><option value="fresh">Fresh start / rebuild</option></select></label>
           <span id="startWhen">
             <label>Season <select id="startSeason"></select></label>
@@ -107,7 +107,7 @@
           <thead><tr>
             <th data-sort="name">Crop</th>
             <th data-sort="rank">Rank</th>
-            <th data-sort="growth" title="Days to first harvest (after Flash)">Grow</th>
+            <th data-sort="growth" title="Days to first harvest">Grow</th>
             <th data-sort="regrow">Regrow</th>
             <th data-sort="harvests">Harvests</th>
             <th data-sort="firstHarvest">First harvest</th>
@@ -152,9 +152,9 @@
     <section id="tab-assumptions" class="tab panel">
       <h2>Fertilizer assumptions</h2>
       <p class="hint">Costs default to each item's sell value. Set them to what you pay or what crafting costs you.
-        Quality fertilizer uses the official wiki quality odds. Flash speed is an <strong>estimate</strong>: the game gives each growth stage a chance to speed up but doesn't publish the odds.</p>
+        Quality fertilizer uses the official wiki quality odds. Flash fertilizer is left out: its speed-up is random, so harvest days can't be planned, and quality fertilizer almost always earns more.</p>
       <table id="fertTable" class="data narrow">
-        <thead><tr><th>Fertilizer</th><th>Effect</th><th>Cost per tile</th><th>Growth time saved</th></tr></thead>
+        <thead><tr><th>Fertilizer</th><th>Effect</th><th>Cost per tile</th></tr></thead>
         <tbody></tbody>
       </table>
       <p><button id="btnResetFert" type="button">Reset to defaults</button></p>

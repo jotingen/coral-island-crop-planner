@@ -8,24 +8,20 @@
     return D.RANKS.indexOf(cropRank) <= D.RANKS.indexOf(townRank);
   }
 
-  // Consecutive seasons the crop survives when planted in `season` (wraps winter -> spring
-  // unless noWrap). maxSeasons caps the count.
-  function lifeSeasons(crop, season, maxSeasons, noWrap) {
+  // Consecutive seasons the crop survives when planted in `season` (wraps winter -> spring).
+  // Single-harvest crops always end in their planting season: carrying one over gains at most one
+  // harvest and would block the next season's crop. maxSeasons caps the count.
+  function lifeSeasons(crop, season, maxSeasons) {
     if (!crop.seasons.includes(season)) return [];
     const out = [season];
-    const max = Math.min(maxSeasons || D.SEASONS.length, D.SEASONS.length);
+    const max = crop.regrow ? Math.min(maxSeasons || D.SEASONS.length, D.SEASONS.length) : 1;
     let i = D.SEASONS.indexOf(season);
     while (out.length < max) {
       i = (i + 1) % D.SEASONS.length;
-      if (noWrap && i === 0) break;
       if (!crop.seasons.includes(D.SEASONS[i])) break;
       out.push(D.SEASONS[i]);
     }
     return out;
-  }
-
-  function adjustedDays(days, speed) {
-    return Math.max(1, Math.round(days * (1 - (speed || 0))));
   }
 
   // qualitySkill: Farming's Quality Crop skill, a 10% chance to harvest one tier higher.
@@ -49,12 +45,12 @@
   // Simulate one planting. Day numbers are relative: day 1 is day 1 of the planting season,
   // day 29 is day 1 of the next season, and so on.
   function simulate(crop, opts) {
-    const fert = opts.fertilizer || { id: 'none', kind: 'none', cost: 0, speed: 0 };
+    const fert = opts.fertilizer || { id: 'none', kind: 'none', cost: 0 };
     const tiles = Math.max(0, opts.tiles == null ? 1 : opts.tiles);
     const seedUpgrade = opts.seedUpgrade || 'basic';
     const replant = opts.replant !== false;
     const reapply = opts.reapplyFertilizer !== false;
-    const seasons = lifeSeasons(crop, opts.season, opts.maxSeasons, opts.noWrap);
+    const seasons = lifeSeasons(crop, opts.season, opts.maxSeasons);
     const day = opts.day;
 
     const result = {
@@ -66,9 +62,8 @@
     };
     if (!result.plantable) return result;
 
-    const speed = fert.kind === 'speed' ? fert.speed : 0;
-    const growth = adjustedDays(crop.growth, speed);
-    const regrow = crop.regrow || 0; // Flash is assumed to shorten only the first growth
+    const growth = crop.growth;
+    const regrow = crop.regrow || 0;
     const lastDay = seasons.length * D.SEASON_DAYS;
     result.growth = growth;
     result.regrow = regrow;
@@ -163,7 +158,7 @@
       .sort((a, b) => b.r.profit - a.r.profit);
   }
 
-  const CALC = { rankAllows, lifeSeasons, adjustedDays, qualityOdds, expectedPrice, simulate, occupancy, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
+  const CALC = { rankAllows, lifeSeasons, qualityOdds, expectedPrice, simulate, occupancy, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else root.CICalc = CALC;

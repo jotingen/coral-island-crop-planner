@@ -136,11 +136,11 @@
       check('season change picks a valid crop', ['cotton', 'snowdrop', 'tea-leaf'].includes(cropSel.value), cropSel.value);
 
       // Fertilizer assumptions edit + reset.
-      const speed = doc.querySelector('#fertTable input[data-fert="flash3"][data-prop="speed"]');
-      speed.value = '50'; fire(speed, 'change');
-      check('flash speed editable', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).fertilizers.flash3.speed === 0.5, '');
+      const fcost = doc.querySelector('#fertTable input[data-fert="fert3"][data-prop="cost"]');
+      fcost.value = '99'; fire(fcost, 'change');
+      check('fertilizer cost editable', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).fertilizers.fert3.cost === 99, '');
       $('#btnResetFert').click();
-      check('reset fertilizer defaults', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).fertilizers.flash3.speed === 0.33, '');
+      check('reset fertilizer defaults', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).fertilizers.fert3.cost === w.CIData.FERTILIZERS.find((f) => f.id === 'fert3').cost, '');
 
       $('#savedPlans').value = 'Test plan';
       $('#btnDelete').click();
@@ -214,14 +214,22 @@
       $('#startSeason').value = 'summer'; fire($('#startSeason'), 'change');
       $('#startDay').value = '3'; fire($('#startDay'), 'change');
       $('#btnAutoPlan').click();
-      check('fresh start leaves earlier seasons unplanned', cropsIn('spring')[0] === 'cont' && /Before your fresh start \(Summer day 3\)/.test(guideCard('Spring')), cropsIn('spring').join());
+      const seasonOrder = (sel) => [...doc.querySelectorAll(sel)].map((h) => h.textContent);
+      check('fresh start plans every season from the start season', cropsIn('spring').some((c) => c && c !== 'cont') && !/Before your fresh start/.test(doc.body.textContent)
+        && seasonOrder('#farmGuide .guide-season h4').join() === 'Summer,Fall,Winter,Spring' && seasonOrder('#farmSummary .farm-costs thead th').slice(1, 5).join() === 'Summer,Fall,Winter,Spring', cropsIn('spring').join());
+      check('later seasons keep their cadence', /Day 1 /.test(guideCard('Spring')) && !/Day 3 /.test(guideCard('Fall') + guideCard('Winter') + guideCard('Spring')), guideCard('Fall').slice(0, 160));
       check('fresh start plants on start day', /Day 3 /.test(guideCard('Summer')) && /Gold needed on Summer day 3 \(your start\)/.test($('#farmSummary').textContent), guideCard('Summer').slice(0, 160));
       check('shop closed Wednesday: buy the day before', /Day 2 Tue/.test(shopCard('Summer')) && /day 3 \(closed Wednesdays\)/.test(shopCard('Summer')), shopCard('Summer').slice(0, 200));
       $('#shopComputer').checked = true; fire($('#shopComputer'), 'change');
       check('online orders ignore closures', /Day 3 Wed/.test(shopCard('Summer')), shopCard('Summer').slice(0, 120));
       $('#shopComputer').checked = false; fire($('#shopComputer'), 'change');
       $('#startMode').value = 'running'; fire($('#startMode'), 'change');
+      check('running farm shows Spring first', seasonOrder('#farmGuide .guide-season h4').join() === 'Spring,Summer,Fall,Winter', seasonOrder('#farmGuide .guide-season h4').join());
       const rank0 = $('#setRank').value;
+      $('#setRank').value = 'S'; fire($('#setRank'), 'change');
+      const winterSel = doc.querySelector('#farmList .sprinkler select[data-sp-field="cropId"][data-season="winter"]');
+      winterSel.value = 'snowdrop'; fire(winterSel, 'change');
+      check('snowdrop planted in winter ends in winter', cropsIn('spring')[0] !== 'cont', cropsIn('spring').join());
       $('#setRank').value = 'S'; fire($('#setRank'), 'change');
       $('#autoFert').value = 'fert2'; fire($('#autoFert'), 'change');
       autoBuild(10, 10, true);
@@ -242,7 +250,7 @@
         check(`carry-over leaves room with ${c * r} sprinklers`, /Plan built for/.test($('#status').textContent), $('#status').textContent);
       }
 
-      // Layout modes. Produce table cell: "items · gold+ · osmium".
+      // Layout modes. Produce table cell: "items · basic · bronze · silver · gold · osmium".
       const produceOf = () => Object.fromEntries([...doc.querySelectorAll('#farmSummary details.produce tbody tr')].map((tr) => [tr.querySelector('th').textContent,
         [...tr.querySelectorAll('td')].map((td) => ({ v: td.textContent.split('·').map((x) => parseFloat(x.replace(/,/g, '')) || 0), low: td.classList.contains('neg') }))]));
       const setMode = (m) => { $('#autoGoal').value = m; fire($('#autoGoal'), 'change'); };
@@ -260,10 +268,14 @@
       $('#autoFert').value = 'fert3'; fire($('#autoFert'), 'change');
       setMin('osmium', 100); $('#btnAutoPlan').click();
       const prod = produceOf();
-      check('min yield mode meets osmium minimum', /Plan built for 16/.test($('#status').textContent) && Object.values(prod).every((c) => c.every((x) => !x.low)) && prod.Daisy[0].v[2] >= 100, $('#status').textContent + JSON.stringify(prod.Daisy));
+      check('min yield mode meets osmium minimum', /Plan built for 16/.test($('#status').textContent) && Object.values(prod).every((c) => c.every((x) => !x.low)) && prod.Daisy[0].v[5] >= 100, $('#status').textContent + JSON.stringify(prod.Daisy));
       setMin('osmium', 2000); $('#btnAutoPlan').click();
       check('min yield shortfall gives sprinkler count', /you need at least \d+ sprinklers of \d+ tiles/.test($('#status').textContent) && /Below the minimum/.test($('#status').textContent), $('#status').textContent);
-      setMin('osmium', 0); setMode('profit'); $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
+      setMin('osmium', 0); setMin('silver', 200); $('#btnAutoPlan').click();
+      const prodS = produceOf();
+      check('min yield mode meets silver minimum', /Plan built for 16/.test($('#status').textContent) && Object.values(prodS).every((c) => c.every((x) => !x.low)) && prodS.Daisy[0].v[3] >= 200, $('#status').textContent + JSON.stringify(prodS));
+      check('five quality minimums saved', Object.keys(JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.auto.min).join() === 'basic,bronze,silver,gold,osmium', '');
+      setMin('silver', 0); setMode('profit'); $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
 
       const qBox = $('#setQualitySkill');
       $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
@@ -277,26 +289,16 @@
       qBox.checked = false; fire(qBox, 'change');
       check('no skill notes when skill off', !doc.querySelector('.skill-note'), '');
       $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
-      const fertIds = (sel) => [...sel.options].map((o) => o.value);
-      check('no Flash offered with SFH', !fertIds($('#autoFert')).some((v) => v.startsWith('flash'))
-        && !fertIds(doc.querySelector('[data-sp-field="fertilizer"]')).some((v) => v.startsWith('flash')) && $('#autoFlashNote').hidden, '');
       $('#autoSfh').checked = false; fire($('#autoSfh'), 'change');
       $('#autoCover').checked = false; fire($('#autoCover'), 'change');
       const yearTotal = () => [...doc.querySelectorAll('.sp-year strong')].reduce((t, el) => t + parseFloat(el.textContent.replace(/[^\d.-]/g, '')), 0);
       const planWith = (f) => { $('#autoFert').value = f; fire($('#autoFert'), 'change'); $('#btnAutoPlan').click(); return yearTotal(); };
-      const fixed = ['none', 'fert1', 'fert2', 'fert3', 'flash1', 'flash2', 'flash3'].map((f) => planWith(f));
-      check('Flash offered without SFH and warns', !$('#autoFlashNote').hidden && doc.querySelectorAll('.flash-note').length > 0, '');
+      const fixed = ['none', 'fert1', 'fert2', 'fert3'].map((f) => planWith(f));
       const bestTotal = planWith('best');
       const used = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers.map((sp) => sp.seasons.spring.fertilizer);
-      check('Best fertilizer beats every single fertilizer', bestTotal >= Math.max(...fixed) - 1 && used.every((f) => f !== 'best'), `${bestTotal} vs ${fixed.join()}`);
-      const flashSp = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers.some((sp) => Object.values(sp.seasons).some((c) => c.fertilizer.startsWith('flash')));
-      $('#setAllowFlash').checked = false; fire($('#setAllowFlash'), 'change');
-      const noFlash = (st) => st.farm.sprinklers.every((sp) => Object.values(sp.seasons).every((c) => !c.fertilizer.startsWith('flash')));
-      check('disallowing Flash removes it', noFlash(JSON.parse(w.localStorage.getItem('coralIslandPlanner.current'))) && !fertIds($('#autoFert')).some((v) => v.startsWith('flash')), String(flashSp));
-      $('#setAllowFlash').checked = true; fire($('#setAllowFlash'), 'change');
-      planWith('flash2');
+      check('Best fertilizer beats every single fertilizer', bestTotal >= Math.max(...fixed) - 1 && used.every((f) => ['none', 'fert1', 'fert2', 'fert3'].includes(f)), `${bestTotal} vs ${fixed.join()}`);
+      check('no Flash fertilizer offered', ![...$('#autoFert').options].some((o) => /flash/i.test(o.value + o.textContent)), '');
       $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
-      check('turning SFH on clears Flash', noFlash(JSON.parse(w.localStorage.getItem('coralIslandPlanner.current'))) && $('#autoFert').value === 'none', $('#autoFert').value);
       $('#autoCover').checked = true; fire($('#autoCover'), 'change');
       $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
 

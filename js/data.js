@@ -38,16 +38,12 @@
   ];
 
   // cost: default per-tile cost (the item's sell value; edit to match what you pay or craft for).
-  // speed: fraction of growth time saved. The game only says Flash gives a *chance* to speed up
-  // each growth stage, with no published odds, so these speeds are editable estimates.
+  // Flash (speed) fertilizer is left out: its speed-up is a random chance with no published odds.
   const FERTILIZERS = [
-    { id: 'none', name: 'None', kind: 'none', cost: 0, speed: 0 },
-    { id: 'fert1', name: 'Fertilizer I', kind: 'quality', cost: 7, speed: 0 },
-    { id: 'fert2', name: 'Fertilizer II', kind: 'quality', cost: 22, speed: 0 },
-    { id: 'fert3', name: 'Fertilizer III', kind: 'quality', cost: 157, speed: 0 },
-    { id: 'flash1', name: 'Flash I', kind: 'speed', cost: 36, speed: 0.1 },
-    { id: 'flash2', name: 'Flash II', kind: 'speed', cost: 66, speed: 0.2 },
-    { id: 'flash3', name: 'Flash III', kind: 'speed', cost: 166, speed: 0.33 },
+    { id: 'none', name: 'None', kind: 'none', cost: 0 },
+    { id: 'fert1', name: 'Fertilizer I', kind: 'quality', cost: 7 },
+    { id: 'fert2', name: 'Fertilizer II', kind: 'quality', cost: 22 },
+    { id: 'fert3', name: 'Fertilizer III', kind: 'quality', cost: 157 },
   ];
 
   // [name, type, town rank, growth days, regrow days (0 = single harvest), seed price, base sell price, seasons]

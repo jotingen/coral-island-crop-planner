@@ -20,12 +20,11 @@ Open `index.html` in your browser by double-clicking it.
       - *Most gold* ranks crops by profit per season.
       - *Gold per visit* divides by the days you must act: one load per crop with SFH, every plant and harvest day without it.
       - *Best return on seed cost* ranks crops by profit per gold spent on seeds and fertilizer, for when gold is short.
-      - *Most gold with minimum yields* first gives every crop enough sprinklers to reach your minimum expected items, gold-or-better items and osmium items each season (crops carried over count), then fills the rest with the best earner. Minimums that your seed upgrade and fertilizer can't reach (for example osmium without Fertilizer II) are reported; otherwise, if there aren't enough sprinklers, it gives how many you'd need.
+      - *Most gold with minimum yields* first gives every crop enough sprinklers to reach your minimum expected count of each quality (basic, bronze, silver, gold, osmium; all 0 by default) each season (crops carried over count), then fills the rest with the best earner. Minimums that your seed upgrade and fertilizer can't reach (for example osmium without Fertilizer II) are reported; otherwise, if there aren't enough sprinklers, it gives how many you'd need.
       - *Even produce* hands out sprinklers so every crop ends up with about the same number of items each season.
-    - **Expected produce per crop** (under the cost table) lists each crop's expected items, gold-or-better items and osmium items per season. With minimum yields, cells below a minimum are red.
+    - **Expected produce per crop** (under the cost table) lists each crop's expected items per season, then how many of those are basic, bronze, silver, gold and osmium. With minimum yields, cells below a minimum are red.
     - **Quality Crop skill** (settings bar): the Farming skill's 10% chance to harvest one quality tier higher. It only applies to hand harvests; Auto SFH harvests don't trigger it, so sprinklers and groups using SFH show a note that the skill isn't applied there.
-    - **Fertilizer**: one fertilizer for every sprinkler, or **Best (compare all)**, which tries every allowed fertilizer on each crop and keeps the one with the best score for your layout mode. Profit already includes the fertilizer cost, the quality odds and any extra harvests from faster growth. In minimum-yields mode it prefers fertilizers that can reach your minimums (e.g. osmium).
-    - **Flash fertilizer** is only offered for sprinklers without Auto SFH (an SFH load needs fixed harvest days, and Flash speed-ups are random), and only while **Allow Flash fertilizer** (settings bar) is ticked. A tile holds one fertilizer, so Flash and quality fertilizer can't be combined. Turning SFH on, or Flash off, swaps any Flash for no fertilizer. Sprinklers using Flash show a note that their harvest days are estimates.
+    - **Fertilizer**: one fertilizer for every sprinkler, or **Best (compare all)**, which tries every fertilizer on each crop and keeps the one with the best score for your layout mode. Profit already includes the fertilizer cost and the quality odds. In minimum-yields mode it prefers fertilizers that can reach your minimums (e.g. osmium).
   - **Season guide** lists, for each season:
     - what to keep from last season;
     - what to load on day 1, and with how many seeds;
@@ -33,13 +32,13 @@ Open `index.html` in your browser by double-clicking it.
     - what to leave planted on day 28 because it carries into the next season;
     - idle sprinklers and crops not grown;
     - the gold to spend on day 1 and the season's total cost.
-  - **Farm** start: *Running for years* (default) plans a steady year where crops carry over between seasons. *Fresh start / rebuild* takes a season and a first planting day. Nothing is planned before that date, nothing carries into the start season, and crops are planted and grow from that day. An Auto SFH plants and waters as soon as you load seeds into it, so this is the day you load it. Load it before bed, because planting left unfinished at bedtime is not completed overnight. If rebuilding uses up the whole day, set the next day as the first planting day. In *Running for years* mode, the SFH is loaded with seeds bought on day 1 and plants that day.
+  - **Farm** start: *Running for years* (default) plans a steady year where crops carry over between seasons. *Fresh start / rebuild* takes a season and a first planting day. Only the start season changes: nothing carries into it, and its crops are planted and grow from that day. The other seasons follow in order (Winter wraps round to Spring) and start on day 1 as usual. An Auto SFH plants and waters as soon as you load seeds into it, so this is the day you load it. Load it before bed, because planting left unfinished at bedtime is not completed overnight. If rebuilding uses up the whole day, set the next day as the first planting day. In *Running for years* mode, the SFH is loaded with seeds bought on day 1 and plants that day.
   - **Costs**: the summary shows the gold needed on the first day, the setup cost on each season's first day (for an SFH, everything loaded into its slots), each season's total cost and the year total. **Minimum on first day** is the cheaper way to start: seeds and fertilizer for just the first planting on every sprinkler. Load the SFH with only that, then buy the rest by the day shown, when the first replant or finisher is due.
   - **Shopping plan** lists what to buy on which day at Sam's General Store. Each buy day has one row per item. **This day** is what that day needs, and **Bulk: rest of season** is everything still needed that season, bought in one go that day, including that day's items. Both show `count (gold)`, and a **Gold** row totals each column. With an SFH you can load it all into the slots then and skip the later trips. Day 1 of each season is a Monday and the shop is closed Wednesdays. Festival days are avoided by default (you can turn this off). When the shop is closed on a day you need something, it is bought on the last open day before. Seeds are only sold in season, so nothing is bought before its season starts. Tick **I have a Sturdy computer** to order online on any day, including Wednesdays and festival days. An online order holds up to 20 different items, so a day that needs more is split into numbered orders. This can happen on day 1 of a season at high rank with "Grow every crop" and fertilizer.
   - All tiles under a sprinkler are assumed planted, so the SFH finisher trick works with exact seed counts.
 - **Compare crops**: choose a season, planting day, tile count and fertilizer to rank the crops by profit. Click a column to sort it. Use **+ Plan** to add a crop to your plan.
 - **My plan**: add and edit plantings, see totals, and check the calendar. Set **Farm tiles** to highlight days that use more tiles than you have.
-- **Fertilizer & data**: set fertilizer costs and Flash speed estimates, and see the quality price multipliers.
+- **Fertilizer & data**: set fertilizer costs and see the quality price multipliers.
 
 ## Saving
 
@@ -54,9 +53,9 @@ Browser storage belongs to one browser. Plans saved in Edge won't appear in Chro
 - Seasons are 28 days. A crop must be ready by day 28 of its last season.
 - Growth days count from the planting day: a 10-day crop planted on day 1 is ready on day 11.
 - Single-harvest crops are replanted on harvest day while they can still mature. You can turn this off.
-- Multi-season crops (Hot pepper, Lily, Radish, Snowdrop, Cotton) keep growing into their next season.
+- **Hot pepper** is the only crop that keeps growing into its next season (Summer into Fall), because it regrows. Single-harvest crops that grow in two seasons (Lily, Radish, Snowdrop, Cotton) can be planted in either season but must be ready by day 28 of the season they were planted in. Letting their last cycle run into the next season gains at most one harvest over two seasons (none when planted on day 1, except Radish), while blocking that sprinkler for the next season's crop and making late starts harder to line up.
 - Revenue uses the **expected** sale price from the official quality odds for your Ling's Lab seed upgrade and quality fertilizer. Multipliers are Basic ×1, Bronze ×1.15, Silver ×1.3, Gold ×1.5 and Osmium ×2.
-- **Flash fertilizer** gives each growth stage a *chance* to speed up, and the odds aren't published. The planner uses an editable "growth time saved" estimate instead, applied to the first growth only (not regrowth).
+- **Flash fertilizer is left out.** It only gives each growth stage a random chance to speed up (the odds aren't published), so harvest days and SFH seed counts can't be planned exactly, and a tile holds one fertilizer, so it replaces quality fertilizer. It only pays off in a very small window (a crop that just misses an extra harvest), and quality fertilizer almost always earns more.
 - Profit/tile/day divides one tile's profit by the days from planting to the end of the crop's season or seasons.
 
 ## Data sources (Coral Island 1.4)
@@ -82,3 +81,4 @@ powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1
 - `tests/app-smoke.html` drives the real page through compare, plan, farm groups and map, auto-plan, save, load, new, export and import. It restores your browser's saved plans when it finishes.
 
 You can also open either file in a browser to see the results.
+

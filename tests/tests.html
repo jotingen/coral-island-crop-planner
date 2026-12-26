@@ -14,7 +14,6 @@
       const results = [];
       const check = (name, cond, detail) => results.push({ name, ok: !!cond, detail: cond ? '' : detail });
       const sim = (id, season, day, extra) => C.simulate(D.CROPS_BY_ID[id], Object.assign({ season, day }, extra || {}));
-      const flash = (speed) => ({ id: 'flash3', kind: 'speed', cost: 0, speed });
 
       // Wiki "Max harvest" and "Base profit per day" (day-1 planting, replanting, 28-day season).
       const WIKI = {
@@ -44,7 +43,8 @@
       check('hot pepper summer harvests 8..56 every 3', hp.harvestDays.length === 17 && hp.harvests[16].season === 'fall' && hp.harvests[16].day === 28, JSON.stringify(hp.harvests.slice(-1)));
       check('hot pepper planted in fall ends in fall', sim('hot-pepper', 'fall', 1).harvestDays.length === 7, '');
       const sd = sim('snowdrop', 'winter', 20);
-      check('snowdrop wraps winter -> spring', sd.seasons.join() === 'winter,spring' && sd.harvests[0].season === 'spring' && sd.harvests[0].day === 4, JSON.stringify(sd.harvests));
+      check('single-harvest crops end in their planting season', sd.seasons.join() === 'winter' && !sd.harvestDays.length
+        && ['radish', 'lily', 'cotton'].every((id) => sim(id, D.CROPS_BY_ID[id].seasons[0], 1).seasons.length === 1), JSON.stringify(sd.seasons));
       check('cotton plantable in fall', sim('cotton', 'fall', 1).plantable, '');
       check('crop not plantable out of season', !sim('potato', 'summer', 1).plantable, '');
 
@@ -60,13 +60,8 @@
       const t1 = sim('potato', 'spring', 1), t10 = sim('potato', 'spring', 1, { tiles: 10 });
       check('tiles scale profit', Math.abs(t10.profit - 10 * t1.profit) < 1e-9, '');
 
-      // Flash shortens first growth only.
-      const f = sim('strawberry', 'spring', 1, { fertilizer: flash(0.3) });
-      check('flash 30% makes strawberry 7 days', f.growth === 7 && f.regrow === 4 && f.harvestDays[0] === 8, JSON.stringify([f.growth, f.regrow]));
-      check('flash never below 1 day', C.adjustedDays(1, 0.9) === 1, '');
-
       // Fertilizer counting.
-      const fert = { id: 'fert1', kind: 'quality', cost: 10, speed: 0 };
+      const fert = { id: 'fert1', kind: 'quality', cost: 10 };
       check('fertilizer reapplied per replant', sim('potato', 'spring', 1, { fertilizer: fert }).fertilizerUsed === 5, '');
       check('fertilizer once when not reapplied', sim('potato', 'spring', 1, { fertilizer: fert, reapplyFertilizer: false }).fertilizerUsed === 1, '');
 
@@ -86,8 +81,8 @@
       check('occupancy plant..harvest', occ.length === 6 && occ[0].kind === 'plant' && occ[5].kind === 'harvest', JSON.stringify(occ.map((o) => o.kind)));
       check('occupancy dead crop', C.occupancy(late).every((o) => o.kind === 'dead'), '');
 
-      // Farm planning: no wrap past winter, season split, finisher crops.
-      check('noWrap keeps snowdrop in winter', sim('snowdrop', 'winter', 1, { noWrap: true }).seasons.join() === 'winter', '');
+      // Farm planning: maxSeasons caps carry-over, season split, finisher crops.
+      check('maxSeasons 1 keeps hot pepper in summer', sim('hot-pepper', 'summer', 1, { maxSeasons: 1 }).seasons.join() === 'summer', '');
       const split = C.seasonBreakdown(hp);
       check('season split: hot pepper 7 summer + 10 fall harvests', split.summer.harvests === 7 && split.fall.harvests === 10 && split.summer.cost === 40 && split.fall.cost === 0, JSON.stringify(split));
       check('season split sums to profit', Math.abs(split.summer.profit + split.fall.profit - hp.perTile.profit) < 1e-9, '');
