@@ -727,14 +727,15 @@
     return state.farm.shop.festivalsClosed && FESTIVAL_DAYS[season].includes(day) ? 'festival day' : '';
   }
 
-  // What has to be in hand on which day. SFH: every slot is loaded on the crop's first day (a finisher
-  // in a later season goes into slot 2 on day 1 of that season). By hand: each planting day.
-  function shoppingNeeds(all) {
+  // What has to be in hand on which day. Bulk (SFH): every slot is loaded on the crop's first day (a
+  // finisher in a later season goes into slot 2 on day 1 of that season). Day by day, or by hand: each
+  // planting day.
+  function shoppingNeeds(all, bulk) {
     const needs = [];
     const add = (season, day, key, label, qty, unit, why) => { if (qty > 0) needs.push({ season, day, key, label, qty, unit, why }); };
     const addResult = (r, tiles, sp, loadDay, why) => {
       const fert = r.fertilizer;
-      if (sp.sfh) {
+      if (sp.sfh && bulk) {
         add(loadDay.season, loadDay.day, `seed:${r.crop.id}`, `${r.crop.name} seeds`, r.seedsBought * tiles, r.crop.seed, why);
         if (fert.kind !== 'none') add(loadDay.season, loadDay.day, `fert:${fert.id}`, fert.name, r.fertilizerUsed * tiles, fert.cost, why);
         return;
@@ -763,8 +764,10 @@
   function renderShop(all) {
     if (!all.length) return '';
     const shop = state.farm.shop;
-    const needs = shoppingNeeds(all);
-    const cards = D.SEASONS.filter(isActive).map((season) => {
+    const anySfh = all.some(({ sp }) => sp.sfh);
+    const cards = (bulk) => {
+      const needs = shoppingNeeds(all, bulk);
+      return D.SEASONS.filter(isActive).map((season) => {
       const trips = new Map(); // buy day -> { items: Map(key -> {label, qty, cost}), forDays: Set }
       for (const n of needs.filter((x) => x.season === season)) {
         const b = buyDay(season, n.day);
@@ -776,11 +779,12 @@
         it.cost += n.qty * n.unit;
         t.items.set(n.key, it);
       }
-      let seasonTotal = 0;
+      const seasonTotal = needs.filter((x) => x.season === season).reduce((a, n) => a + n.qty * n.unit, 0);
+      let left = seasonTotal;
       const rowsHtml = [...trips.entries()].sort((a, b) => a[0] - b[0]).map(([day, t]) => {
         const items = [...t.items.values()].sort((a, b) => b.cost - a.cost);
         const total = items.reduce((a, it) => a + it.cost, 0);
-        seasonTotal += total;
+        left -= total;
         const ahead = [...t.forDays].sort((a, b) => a - b).map((d) => `day ${d} (${closedReason(season, d)})`);
         const note = ahead.length ? `<div class="hint">Includes what you need on ${ahead.join(', ')}; the shop is closed then.</div>` : '';
         const line = (it) => `${it.qty.toLocaleString()} ${esc(it.label)} <span class="hint">(${money(it.cost)})</span>`;
@@ -793,15 +797,14 @@
         }
         return `<tr><td class="left nowrap"><b>Day ${day}</b> ${weekday(day)}</td>
           <td class="left">${list}${note}</td>
-          <td><strong>${money(total)}</strong></td></tr>`;
+          <td><strong>${money(total)}</strong></td>${bulk ? '' : `<td>${money(left)}</td>`}</tr>`;
       }).join('');
       const body = rowsHtml
-        ? `<table class="data shop-table"><thead><tr><th class="left">Buy on</th><th class="left">Items</th><th>Gold</th></tr></thead><tbody>${rowsHtml}</tbody></table>`
+        ? `<table class="data shop-table"><thead><tr><th class="left">Buy on</th><th class="left">Items</th><th>Gold</th>${bulk ? '' : '<th title="Gold still needed for the rest of the season after this purchase">Left to buy</th>'}</tr></thead><tbody>${rowsHtml}</tbody></table>`
         : '<p class="hint">Nothing to buy</p>';
-      const minG = all.reduce((a, { rows }) => a + (rows.find((r) => r.season === season).minSetup || 0), 0);
-      const minNote = minG && minG < seasonTotal ? `<div class="hint">Low on gold? The first planting on every sprinkler costs ${money(minG)} on day ${firstDay(season)}. Buy the rest before it's needed.</div>` : '';
-      return `<div class="guide-season"><h4>${cap(season)}</h4><div class="g-cost">Season shopping total: <b>${money(seasonTotal)}</b></div>${minNote}${body}</div>`;
-    }).join('');
+      return `<div class="guide-season"><h4>${cap(season)}</h4><div class="g-cost">Season shopping total: <b>${money(seasonTotal)}</b></div>${body}</div>`;
+      }).join('');
+    };
     const closedTip = Object.entries(FESTIVAL_DAYS).map(([s, d]) => `${cap(s)} ${d.join(', ')}`).join('; ');
     return `<details class="guide shop"${shopOpenDetails ? ' open' : ''}><summary>Shopping plan: what to buy each day</summary>
       <div class="controls shop-controls">
@@ -809,7 +812,12 @@
         <label title="Festival days: ${closedTip}"><input id="shopFestivals" type="checkbox"${shop.festivalsClosed ? ' checked' : ''}${shop.computer ? ' disabled' : ''}> Avoid festival days</label>
         <span class="hint">Sam's General Store: day 1 is a Monday; closed Wednesdays (days 3, 10, 17, 24). Seeds are only sold in season, so nothing is bought before its season starts.</span>
       </div>
-      <div class="guide-grid">${cards}</div></details>`;
+      ${anySfh ? `<h4 class="shop-row">Bulk: load the whole season on day 1</h4>
+      <p class="hint">Buy everything once and fill the SFH slots for the season.</p>
+      <div class="guide-grid">${cards(true)}</div>` : ''}
+      <h4 class="shop-row">Day by day: buy only what each day needs</h4>
+      <p class="hint">${anySfh ? 'For when gold is short: load the SFH with one planting, then top it up on each replant or finisher day. ' : ''}<b>Left to buy</b> is what the rest of the season still costs after that day.</p>
+      <div class="guide-grid">${cards(false)}</div></details>`;
   }
 
   function renderFarm() {

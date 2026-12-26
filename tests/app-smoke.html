@@ -193,8 +193,14 @@
       check('first-day gold shown', /Gold needed on Spring day 1: 13,200/.test($('#farmSummary').textContent), $('#farmSummary').textContent.slice(0, 120));
       check('setup and total cost rows', /Setup on first day/.test($('#farmSummary').textContent) && /Total cost/.test($('#farmSummary').textContent), '');
       check('shopping plan buys SFH load on day 1', /Day 1 Mon\s*160 Cauliflower seeds.*80 Potato seeds[^]*13,200/.test(shopCard('Spring')), shopCard('Spring').slice(0, 160));
+      const shopCardDaily = (season) => [...doc.querySelectorAll('#farmShop .guide-season')].filter((c) => c.querySelector('h4').textContent === season)[1].textContent;
       const minM = /The minimum is ([\d,]+)\. That pays for the first planting on every sprinkler; buy the rest by day (\d+)/.exec($('#farmSummary').textContent);
-      check('minimum first-day gold is one planting', minM && +minM[1].replace(/,/g, '') > 0 && +minM[1].replace(/,/g, '') < 13200 && +minM[2] > 1 && /Minimum on first day/.test($('#farmSummary').textContent) && /Low on gold\?/.test(shopCard('Spring')), $('#farmSummary').textContent.slice(0, 300));
+      check('minimum first-day gold is one planting', minM && +minM[1].replace(/,/g, '') > 0 && +minM[1].replace(/,/g, '') < 13200 && +minM[2] > 1 && /Minimum on first day/.test($('#farmSummary').textContent), $('#farmSummary').textContent.slice(0, 300));
+      const daily = shopCardDaily('Spring');
+      const firstBuy = minM && minM[1];
+      const dailyCard = [...doc.querySelectorAll('#farmShop .guide-season')].filter((c) => c.querySelector('h4').textContent === 'Spring')[1];
+      const lastLeft = [...dailyCard.querySelectorAll('tbody tr')].pop().lastElementChild.textContent.trim();
+      check('day-by-day plan: first planting on day 1, rest later, left to buy reaches 0', /Left to buy/.test(daily) && new RegExp(`Day 1 Mon\\s*80 Cauliflower seeds[^]*?${firstBuy}`).test(daily) && new RegExp(`Day ${minM && minM[2]} `).test(daily) && /Potato seeds/.test(daily) && lastLeft === '0' && /Season shopping total: 13,200/.test(daily), daily.slice(0, 400));
       $('#startMode').value = 'fresh'; fire($('#startMode'), 'change');
       $('#startSeason').value = 'summer'; fire($('#startSeason'), 'change');
       $('#startDay').value = '3'; fire($('#startDay'), 'change');
