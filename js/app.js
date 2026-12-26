@@ -1129,6 +1129,13 @@
     renderAuto();
 
     const all = sps.map((sp) => ({ sp, rows: computeSprinkler(sp) }));
+    // Sales are counted with the farm's safety margin for random quality (see safeRev), so every profit
+    // shown is safe sales minus costs. The margin is per season over the whole farm.
+    const avgRev = Object.fromEntries(D.SEASONS.map((s) => [s, 0]));
+    const revVar = Object.fromEntries(D.SEASONS.map((s) => [s, 0]));
+    for (const { rows } of all) for (const row of rows) { avgRev[row.season] += row.rev || 0; revVar[row.season] += row.revVar || 0; }
+    const safeFactor = Object.fromEntries(D.SEASONS.map((s) => [s, avgRev[s] > 0 ? safeRev(avgRev[s], revVar[s]) / avgRev[s] : 1]));
+    for (const { rows } of all) for (const row of rows) if (row.rev != null) row.profit = row.rev * safeFactor[row.season] - row.cost;
     const totals = Object.fromEntries(D.SEASONS.map((s) => [s, 0]));
     const html = all.map(({ sp, rows }) => {
       rows.forEach((row) => { totals[row.season] += row.profit; });
@@ -1197,7 +1204,9 @@
     const shown = seasonsShown();
     const first = freshStart() ? state.farm.start.season : 'spring';
     const cells = (m, fmt) => shown.map((s) => fmt(s, m[s])).join('');
-    const fund = fundRows(totals, spend, sum, shown, first, minSetup);
+    const safeSales = Object.fromEntries(D.SEASONS.map((s) => [s, avgRev[s] * safeFactor[s]]));
+    const fund = fundRows(totals, spend, shown, first, minSetup);
+    const cut = shown.filter((s) => avgRev[s] > 0).map((s) => `${cap(s)} ${Math.round((1 - safeFactor[s]) * 100)}%`);
     $('#farmSummary').innerHTML = sps.length
       ? `<p class="first-day">${sps.length} sprinklers, ${tiles} tiles. <b>Gold needed on ${cap(first)} day ${firstDay(first)}${freshStart() ? ' (your start)' : ''}: ${money(setup[first])}</b>
           ${minSetup[first] < setup[first] ? `<br>Low on gold? The minimum is <b>${money(minSetup[first])}</b>. That pays for the first planting on every sprinkler; buy the rest${nextBuy[first] ? ` by day ${nextBuy[first]}, when the first replant or finisher is due` : ' later'}.` : ''}</p>
@@ -1206,11 +1215,10 @@
           <tr><th class="left" title="Seeds and fertilizer bought on the first day of the season. With an SFH that is everything loaded into its slots for the crop, including the finisher">Setup on first day</th>${cells(setup, (s, v) => `<td>${money(v)}<div class="hint">day ${firstDay(s)}</div></td>`)}<td>${money(yearOf(setup))}</td></tr>
           <tr><th class="left" title="Only the seeds and fertilizer for the first planting on every sprinkler. Load the SFH with just that, then top it up before the next replant or finisher">Minimum on first day</th>${cells(minSetup, (s, v) => `<td>${money(v)}${nextBuy[s] ? `<div class="hint">rest by day ${nextBuy[s]}</div>` : ''}</td>`)}<td>${money(yearOf(minSetup))}</td></tr>
           <tr><th class="left" title="All seeds and fertilizer used during the season (main crop replants and finishers included)">Total cost</th>${cells(spend, (s, v) => `<td>${money(v)}</td>`)}<td><strong>${money(yearOf(spend))}</strong></td></tr>
-          <tr class="sales"><th class="left" title="Expected sales of everything harvested, at average quality">Sales</th>${cells(Object.fromEntries(D.SEASONS.map((s) => [s, sum(s, 'rev')])), (s, v) => `<td>${money(v)}</td>`)}<td>${money(D.SEASONS.reduce((t, s) => t + sum(s, 'rev'), 0))}</td></tr>
-          ${fund.sales}
-          <tr><th class="left" title="Sales minus total cost">Profit</th>${cells(totals, (s, v) => `<td class="${signClass(v)}">${money(v)}</td>`)}<td class="${signClass(year)}"><strong>${money(year)}</strong></td></tr>
+          <tr class="sales"><th class="left" title="Expected sales of everything harvested, lowered for random quality: the 95% low end of their spread, and at most 95% of the average">Sales (safe estimate)</th>${cells(safeSales, (s, v) => `<td>${money(v)}</td>`)}<td>${money(yearOf(safeSales))}</td></tr>
+          <tr><th class="left" title="Safe sales minus total cost">Profit</th>${cells(totals, (s, v) => `<td class="${signClass(v)}">${money(v)}</td>`)}<td class="${signClass(year)}"><strong>${money(year)}</strong></td></tr>
           ${fund.rows}
-        </tbody></table>${fund.notes}${produceTable(all)}`
+        </tbody></table>${cut.length ? `<p class="hint sales-note">Sales and profits are counted below the average expected sales, to allow for random crop quality (95% chance of doing at least this well): ${cut.join(', ')}.</p>` : ''}${fund.notes}${produceTable(all)}`
       : '';
     $('#farmGuide').innerHTML = renderGuide(all);
     $('#farmShop').innerHTML = renderShop(all);
@@ -1219,7 +1227,7 @@
 
   // Profit after the next season's supplies, and with "Each season pays for the next" the safe sales
   // and (carrying savings) the savings ledger, for the cost table.
-  function fundRows(totals, spend, sum, shown, first, minSetup) {
+  function fundRows(totals, spend, shown, first, minSetup) {
     const a = state.farm.auto;
     const st = state.farm.start;
     const fresh = freshStart();
@@ -1227,18 +1235,15 @@
     const tail = fresh && pay ? yearlyStartCost() : null;
     const nextOf = (i) => shown[(i + 1) % 4];
     const nextCost = (i) => (i === 3 && tail != null ? tail : spend[nextOf(i)]);
-    const safe = Object.fromEntries(D.SEASONS.map((s) => [s, safeRev(sum(s, 'rev'), sum(s, 'revVar'))]));
     // A season that grows nothing at your rank can't pay for the next one; that comes out of savings.
     const idle = (s) => pay && !a.carry && !allowedCrops().some((c) => c.seasons.includes(s));
     const after = {};
-    shown.forEach((s, i) => { after[s] = (pay ? safe[s] - spend[s] : totals[s]) - nextCost(i); });
+    shown.forEach((s, i) => { after[s] = totals[s] - nextCost(i); });
     const label = (i) => `after ${cap(nextOf(i))}${i === 3 && tail != null ? ' (yearly plan)' : ''}`;
-    let rows = `<tr class="after-next"><th class="left" title="The season's profit minus the next season's total cost (seeds and fertilizer bought for it)${pay ? '. Sales counted with the safety margin' : ''}">Profit after next season's supplies${pay ? ' (safe sales)' : ''}</th>${shown.map((s, i) => `<td class="${idle(s) ? '' : signClass(after[s])}">${money(after[s])}<div class="hint">${idle(s) ? `${cap(nextOf(i))} from savings` : label(i)}</div></td>`).join('')}<td></td></tr>`;
+    let rows = `<tr class="after-next"><th class="left" title="The season's profit minus the next season's total cost (seeds and fertilizer bought for it)">Profit after next season's supplies</th>${shown.map((s, i) => `<td class="${idle(s) ? '' : signClass(after[s])}">${money(after[s])}<div class="hint">${idle(s) ? `${cap(nextOf(i))} from savings` : label(i)}</div></td>`).join('')}<td></td></tr>`;
     const notes = [];
-    let sales = '';
     let bad = [];
     if (pay) {
-      sales = `<tr class="fund-sales"><th class="left" title="Expected sales with a safety margin for random quality (95% low end, at most 95% of the average)">Sales, safe estimate</th>${shown.map((s) => `<td>${money(safe[s])}</td>`).join('')}<td>${money(D.SEASONS.reduce((t, s) => t + safe[s], 0))}</td></tr>`;
       if (a.carry) {
         let save = fresh && st.gold > 0 ? Math.max(0, st.gold - spend[first]) : 0;
         const saved = {};
@@ -1264,7 +1269,7 @@
       const over = need > st.gold + 0.5;
       notes.push(`<p class="hint${over ? ' neg' : ''}">Starting gold ${money(st.gold)}; ${day1 ? `${cap(first)}'s first planting costs ${money(need)} (the rest, ${money(spend[first] - need)}, comes from ${cap(first)}'s harvests)` : `${cap(first)} supplies cost ${money(need)}`}.${over ? ' Click Auto-plan crops to fit the plan to it.' : ''}</p>`);
     }
-    return { sales, rows, notes: notes.join('') };
+    return { rows, notes: notes.join('') };
   }
 
   // Expected harvest per crop and season over the whole farm: items, then per quality tier.

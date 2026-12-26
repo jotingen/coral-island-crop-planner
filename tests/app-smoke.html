@@ -312,7 +312,7 @@
       check('fresh start checks the yearly cadence', !!doc.querySelector('.fund-cadence'), '');
       $('#startMode').value = 'running'; fire($('#startMode'), 'change');
       $('#btnAutoPlan').click();
-      check('each season pays for the next', doc.querySelector('tr.fund-sales') && !doc.querySelector('tr.after-next td.neg') && !doc.querySelector('.fund-short')
+      check('each season pays for the next', /Sales \(safe estimate\)/.test(doc.querySelector('tr.sales')?.textContent || '') && /random crop quality.*\d+%/.test(doc.querySelector('.sales-note')?.textContent || '') && !doc.querySelector('tr.after-next td.neg') && !doc.querySelector('.fund-short')
         && !/Not enough gold/.test($('#status').textContent), $('#status').textContent + fundText('after-next'));
       check('profit after next season shown', doc.querySelectorAll('.sprinkler .after-next').length > 0 && /after \w+ supplies/.test(doc.querySelector('.sprinkler .after-next').textContent)
         && doc.querySelectorAll('tr.after-next td').length === 5, doc.querySelector('.sprinkler .after-next')?.textContent);
@@ -322,7 +322,7 @@
         $('#status').textContent + fundText('fund-saved'));
       $('#autoCarry').checked = false; fire($('#autoCarry'), 'change');
       $('#autoSelfFund').checked = false; fire($('#autoSelfFund'), 'change');
-      check('carry toggle needs self-funding', $('#autoCarry').disabled && !doc.querySelector('tr.fund-sales'), '');
+      check('carry toggle needs self-funding', $('#autoCarry').disabled && !doc.querySelector('tr.fund-saved'), '');
       $('#startGold').value = 0; fire($('#startGold'), 'change');
 
       const qBox = $('#setQualitySkill');
