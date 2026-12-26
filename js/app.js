@@ -451,17 +451,27 @@
     };
   }
 
-  function loadText(sp, row, rows) {
-    if (row.kind !== 'start') return '';
+  // SFH slot contents, left to right. The SFH uses the leftmost seeds first, so the main crop's exact
+  // seed count goes first and the finisher next; it switches when the main seeds run out.
+  function slotList(sp, row, rows) {
     const { r, cfg } = row.carry;
-    if (!r.harvestDays.length) return '<span class="badge warn">won\'t mature</span>';
     const last = rows.find((x) => x.carry === row.carry && x.isLast);
     const f = last && last.filler;
-    const parts = [`${r.seedsBought * sp.tiles} ${esc(r.crop.name)} seeds`];
-    if (f) parts.push(`then ${f.r.seedsBought * sp.tiles} ${esc(f.crop.name)} seeds`);
+    const slots = [`${r.seedsBought * sp.tiles} ${r.crop.name} seeds`];
+    if (f) slots.push(`${f.r.seedsBought * sp.tiles} ${f.crop.name} seeds`);
     const ferts = (r.fertilizerUsed + (f ? f.r.fertilizerUsed : 0)) * sp.tiles;
-    if (ferts) parts.push(`${ferts} ${esc(fertilizer(cfg.fertilizer).name)}`);
-    return parts.join(', ');
+    if (ferts) slots.push(`${ferts} ${fertilizer(cfg.fertilizer).name}`);
+    return slots;
+  }
+
+  const slotsHtml = (slots) => `<span class="slots">${slots.map((s, i) => `<span class="slot"><b>${i + 1}</b> ${esc(s)}</span>`).join('')}</span>`;
+
+  function loadText(sp, row, rows) {
+    if (row.kind !== 'start') return '';
+    const { r } = row.carry;
+    if (!r.harvestDays.length) return '<span class="badge warn">won\'t mature</span>';
+    const slots = slotList(sp, row, rows);
+    return sp.sfh ? slotsHtml(slots) : esc(slots.join(', '));
   }
 
   function fillerCell(sp, row) {
@@ -481,7 +491,7 @@
     if (row.filler) {
       const f = row.filler;
       const how = sp.sfh
-        ? `Put exactly ${row.carry.r.seedsBought * sp.tiles} ${esc(row.r.crop.name)} seeds in the leftmost SFH slot and ${f.r.seedsBought * sp.tiles} ${esc(f.crop.name)} seeds in a later slot. It switches to ${esc(f.crop.name)} on day ${row.free} when the first seeds run out. Only safe if exactly ${sp.tiles} tiles get planted; otherwise add the ${esc(f.crop.name)} seeds on day ${row.free}.`
+        ? `Slot 1 holds exactly ${row.carry.r.seedsBought * sp.tiles} ${esc(row.r.crop.name)} seeds and slot 2 holds ${f.r.seedsBought * sp.tiles} ${esc(f.crop.name)} seeds. When slot 1 runs out on day ${row.free}, the SFH switches to ${esc(f.crop.name)} by itself.`
         : `Plant ${f.r.seedsBought * sp.tiles} ${esc(f.crop.name)} seeds on day ${row.free}.`;
       tip = `<div class="hint">${how} Harvest: day ${row.fillerDays.join(', ')}</div>`;
     } else if (best) {
@@ -527,16 +537,17 @@
       }).sort((a, b) => b[0].sp.tiles * b.length - a[0].sp.tiles * a.length)) {
         const { sp, row, rows } = g[0];
         const carries = row.r.seasons.length > 1 ? ` <span class="g-tag carry">carries into ${cap(row.r.seasons[1])}</span>` : '';
-        const how = sp.sfh ? 'load' : 'plant';
+        const how = sp.sfh ? `SFH slots, left to right${g.length > 1 ? ' (each)' : ''}:` : `${g.length > 1 ? 'Each: plant' : 'Plant'}`;
         lines.push(`<li class="g-plant"><span class="g-tag">Day 1</span> <b>${esc(row.r.crop.name)}</b> in ${count(g.length)} (${names(g)})${carries}
-          <div class="hint">Each: ${how} ${loadText(sp, row, rows)}. Harvest: day ${row.days.join(', ')}${sp.sfh ? '' : '; replant on harvest days'}.</div></li>`);
+          <div class="g-load">${how} ${loadText(sp, row, rows)}</div>
+          <div class="hint">Harvest: day ${row.days.join(', ')}${sp.sfh ? '' : '; replant on harvest days'}.</div></li>`);
       }
 
       for (const g of group(items.filter((x) => x.row.kind !== 'empty' && x.row.isLast && x.row.filler), (x) => `${x.row.r.crop.id}|${x.row.filler.crop.id}|${x.row.free}|${x.sp.sfh}`)) {
         const { sp, row } = g[0];
         const f = row.filler;
         const what = sp.sfh
-          ? `switch to <b>${esc(f.crop.name)}</b> after the last ${esc(row.r.crop.name)} harvest. Check that no ${esc(row.r.crop.name)} seeds are left in the SFH.`
+          ? `slot 1 (${esc(row.r.crop.name)}) is now empty, so the SFH plants <b>${esc(f.crop.name)}</b> from slot 2 by itself after the harvest.`
           : `plant <b>${esc(f.crop.name)}</b> after the last ${esc(row.r.crop.name)} harvest.`;
         lines.push(`<li class="g-switch"><span class="g-tag">Day ${row.free}</span> ${count(g.length)} (${names(g)}) ${what}
           <div class="hint">Harvest: day ${row.fillerDays.join(', ')}</div></li>`);

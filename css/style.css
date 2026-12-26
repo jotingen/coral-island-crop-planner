@@ -148,4 +148,7 @@ details.guide > summary { cursor: pointer; font-weight: 700; margin-bottom: 8px;
 .guide-season li .hint { font-size: 12px; margin-top: 1px; }
 .g-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 8px; background: #e3f3ee; color: #1f6f5c; margin-right: 2px; }
 .g-tag.keep, .g-tag.carry { background: #fff1d6; color: #8a5a00; }
-.g-tag.idle { background: #eee; color: #666; }
+.g-tag.idle { background: #eee; color: #666; }.slots { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.slot { border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; background: #fff; font-size: 12.5px; white-space: nowrap; }
+.slot b { display: inline-block; min-width: 14px; text-align: center; background: #1f6f5c; color: #fff; border-radius: 4px; font-size: 11px; margin-right: 3px; }
+.g-load { margin-top: 3px; font-size: 12.5px; }

@@ -60,7 +60,8 @@
       const cropOf = (season) => { const s = sp1().querySelector(`select[data-sp-field="cropId"][data-season="${season}"]`); return s && s.value; };
       check('best spring at rank F is cauliflower', cropOf('spring') === 'cauliflower', cropOf('spring'));
       check('best spring finisher is potato', sp1().querySelector('select[data-sp-field="fillerId"]').value === 'potato', '');
-      check('spring load includes finisher seeds', /160 Cauliflower seeds, then 80 Potato seeds/.test(sp1().textContent), '');
+      const slotTexts = () => [...sp1().querySelectorAll('.slots')[0].querySelectorAll('.slot')].map((s) => s.textContent.trim());
+      check('spring SFH slots left to right', slotTexts().join('|') === '1 160 Cauliflower seeds|2 80 Potato seeds', slotTexts().join('|'));
       check('hot pepper carries summer into fall', cropOf('summer') === 'hot-pepper' && !cropOf('fall') && /from Summer/.test(sp1().textContent), `${cropOf('summer')} ${cropOf('fall')}`);
       const tilesIn = sp1().querySelector('input[data-sp-field="tiles"]');
       tilesIn.value = '76'; fire(tilesIn, 'change');
@@ -148,7 +149,8 @@
       check('auto-plan grows every spring crop', ['carrot', 'cauliflower', 'daisy', 'peony', 'potato', 'turnip'].every((c) => spring.includes(c)), spring.join());
       check('auto-plan puts best crop on large sprinklers', spring[0] === 'cauliflower' && spring[1] === 'cauliflower', spring.join());
       check('guide shows carry into fall', /carries into Fall/.test(guideCard('Summer')) && /Keep Hot pepper from Summer/.test(guideCard('Fall')), '');
-      check('guide shows finisher switch day', /Day 21.*switch to Potato/.test(guideCard('Spring')), '');
+      check('guide shows finisher switch day', /Day 21.*plants Potato from slot 2/.test(guideCard('Spring')), '');
+      check('guide lists SFH slots per sprinkler', /SFH slots, left to right.*1 160 Cauliflower seeds\s*2 80 Potato seeds/.test(guideCard('Spring')), guideCard('Spring').slice(0, 200));
       check('guide: nothing missing when covered', !/Not grown/.test(guideCard('Spring')), '');
       autoBuild(1, 0, 0, false);
       check('auto-plan without coverage uses best crop', cropsIn('spring')[0] === 'cauliflower' && /Not grown/.test(guideCard('Spring')), '');
