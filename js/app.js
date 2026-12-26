@@ -52,7 +52,7 @@
       compare: { season: 'spring', day: 1, tiles: 1, fertilizer: 'none', showLocked: false, sortKey: 'profitPerDay', sortDir: -1 },
       fertilizers: defaultFertilizers(),
       plantings: [],
-      farm: { groups: [defaultGroup()], sprinklers: [], auto: defaultAuto(), view: 'spring' },
+      farm: { groups: [defaultGroup()], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), view: 'spring' },
     };
     syncGrid(s.farm);
     return s;
@@ -60,6 +60,17 @@
 
   function defaultAuto() {
     return { sfh: true, fertilizer: 'none', goal: 'profit', coverAll: true };
+  }
+
+  // 'running': the farm has run for years (steady-state year). 'fresh': nothing is in the ground
+  // before `season` day `day` (new farm or rebuilt layout), so nothing carries into that season.
+  function defaultStart() {
+    return { mode: 'running', season: 'spring', day: 1 };
+  }
+
+  // computer: Sturdy computer orders arrive within seconds regardless of shop hours.
+  function defaultShop() {
+    return { computer: false, festivalsClosed: true };
   }
 
   function defaultGroup(type = 'III', cols = 1, rows = 1) {
@@ -170,6 +181,12 @@
     if (D.FERTILIZERS.some((f) => f.id === ra.fertilizer)) s.farm.auto.fertilizer = ra.fertilizer;
     if (ra.goal === 'profit' || ra.goal === 'labor') s.farm.auto.goal = ra.goal;
     if (MAP_VIEWS.includes(rfarm.view)) s.farm.view = rfarm.view;
+    const rst = rfarm.start || {};
+    if (rst.mode === 'running' || rst.mode === 'fresh') s.farm.start.mode = rst.mode;
+    if (D.SEASONS.includes(rst.season)) s.farm.start.season = rst.season;
+    s.farm.start.day = clampInt(rst.day, 1, D.SEASON_DAYS, 1);
+    const rshop = rfarm.shop || {};
+    for (const k of ['computer', 'festivalsClosed']) if (typeof rshop[k] === 'boolean') s.farm.shop[k] = rshop[k];
     const okType = (t) => D.SPRINKLERS.some((x) => x.id === t);
     const sps = Array.isArray(rfarm.sprinklers)
       ? rfarm.sprinklers.filter((x) => x && typeof x === 'object').slice(0, GROUP_MAX * GRID_MAX * GRID_MAX).map(normalizeSprinkler)
@@ -404,10 +421,16 @@
     };
   }
 
-  // Scores a crop started on day 1 of `season`. Visits = days you must act: one SFH load per crop
+  // Fresh starts: seasons before the start are not planned and the start season begins on the start day.
+  const freshStart = () => state.farm.start.mode === 'fresh';
+  const isActive = (season) => !freshStart() || D.SEASONS.indexOf(season) >= D.SEASONS.indexOf(state.farm.start.season);
+  const firstDay = (season) => (freshStart() && season === state.farm.start.season ? state.farm.start.day : 1);
+  const startLabel = () => `${cap(state.farm.start.season)} day ${state.farm.start.day}`;
+
+  // Scores a crop started on the first day of `season`. Visits = days you must act: one SFH load per crop
   // (finisher seeds go in at the same time), or every plant/harvest day when tending by hand.
   function candidate(crop, season, opts, sfh) {
-    const r = C.simulate(crop, Object.assign({ season, day: 1 }, opts));
+    const r = C.simulate(crop, Object.assign({ season, day: firstDay(season) }, opts));
     if (!r.harvestDays.length) return null;
     const filler = C.fillerOptions(r, allowedCrops(), opts)[0] || null;
     const gold = r.profit + (filler ? filler.r.profit : 0);
@@ -443,11 +466,12 @@
     const busy = new Map(); // sprinkler id -> { seasons, cropId } for carried crops
     const skipped = {};
     for (const season of D.SEASONS) {
+      skipped[season] = [];
+      if (!isActive(season)) continue;
       const carried = sps.filter((sp) => busy.has(sp.id) && busy.get(sp.id).seasons.includes(season));
       const growing = new Set(carried.map((sp) => busy.get(sp.id).cropId));
       const free = sps.filter((sp) => !carried.includes(sp)).sort((p, q) => p.tiles - q.tiles || order.get(q.id) - order.get(p.id));
       const cands = candidates({ tiles: 1, sfh: a.sfh }, season, a.fertilizer);
-      skipped[season] = [];
       free.forEach((sp) => busy.delete(sp.id));
       if (!cands.length || !free.length) continue;
       let must = a.coverAll ? cands.filter((x) => !growing.has(x.crop.id)) : [];
@@ -469,11 +493,15 @@
   }
 
   // One row per season: 'start' (crop planted this season), 'cont' (multi-season crop carried
-  // over) or 'empty'. Profit is split by the season it happens in.
+  // over), 'empty', or 'before' (ahead of a fresh start). Profit is split by the season it happens in.
   function computeSprinkler(sp) {
     const rows = [];
     let carry = null;
     for (const season of D.SEASONS) {
+      if (!isActive(season)) {
+        rows.push({ season, kind: 'before', profit: 0 });
+        continue;
+      }
       if (carry && carry.r.seasons.includes(season)) {
         rows.push(Object.assign({ season, kind: 'cont' }, sliceRow(sp, carry, season)));
         continue;
@@ -486,9 +514,10 @@
         continue;
       }
       const opts = farmOpts(sp, cfg.fertilizer);
-      carry = { start: season, cfg, opts, r: C.simulate(crop, Object.assign({ season, day: 1 }, opts)) };
+      carry = { start: season, cfg, opts, r: C.simulate(crop, Object.assign({ season, day: firstDay(season) }, opts)) };
       rows.push(Object.assign({ season, kind: 'start' }, sliceRow(sp, carry, season)));
     }
+    for (const row of rows) row.setup = row.kind === 'start' ? setupCost(sp, row, rows) : 0;
     return rows;
   }
 
@@ -504,7 +533,21 @@
       carry, r, part, fillers, filler, isLast, free: free == null ? null : C.toSeasonDay(r.seasons, free).day,
       days, fillerDays: filler ? filler.r.harvests.map((h) => h.day) : [],
       profit: part.profit * sp.tiles + (filler ? filler.r.profit : 0),
+      cost: part.cost * sp.tiles + (filler ? filler.r.cost : 0),
     };
+  }
+
+  // Gold spent on the crop's first day. An SFH is loaded with everything for the crop's life plus its
+  // finisher; by hand you only buy the first planting then.
+  function setupCost(sp, row, rows) {
+    const { r } = row.carry;
+    if (!r.plantDays.length) return 0;
+    if (sp.sfh) {
+      const last = rows.find((x) => x.carry === row.carry && x.isLast);
+      return r.cost + (last && last.filler ? last.filler.r.cost : 0);
+    }
+    const fert = r.fertilizer.kind !== 'none' ? r.fertilizer.cost : 0;
+    return (r.crop.seed + fert) * sp.tiles;
   }
 
   // SFH slot contents, left to right. The SFH uses the leftmost seeds first, so the main crop's exact
@@ -575,9 +618,16 @@
       return [...m.values()];
     };
     const cards = D.SEASONS.map((season, si) => {
+      if (!isActive(season)) {
+        return `<div class="guide-season before"><h4>${cap(season)}</h4><ul><li class="hint">Before your fresh start (${startLabel()}). Plan this season next year with "Farm running for years".</li></ul></div>`;
+      }
       const next = D.SEASONS[si + 1];
       const items = all.map(({ sp, rows }) => ({ sp, rows, row: rows.find((r) => r.season === season) }));
       const lines = [];
+      const day0 = firstDay(season);
+      if (freshStart() && season === state.farm.start.season) {
+        lines.push(`<li class="g-start"><span class="g-tag">Start</span> Fresh start on day ${day0}: nothing carries in from ${si ? cap(D.SEASONS[si - 1]) : 'last year'}; all crops go in on day ${day0}.</li>`);
+      }
 
       for (const g of group(items.filter((x) => x.row.kind === 'cont'), (x) => `${x.row.r.crop.id}|${x.row.carry.start}`)) {
         const row = g[0].row;
@@ -594,7 +644,7 @@
         const { sp, row, rows } = g[0];
         const carries = row.r.seasons.length > 1 ? ` <span class="g-tag carry">carries into ${cap(row.r.seasons[1])}</span>` : '';
         const how = sp.sfh ? `SFH slots, left to right${g.length > 1 ? ' (each)' : ''}:` : `${g.length > 1 ? 'Each: plant' : 'Plant'}`;
-        lines.push(`<li class="g-plant"><span class="g-tag">Day 1</span> <b>${esc(row.r.crop.name)}</b> in ${count(g.length)} (${names(g)})${carries}
+        lines.push(`<li class="g-plant"><span class="g-tag">Day ${day0}</span> <b>${esc(row.r.crop.name)}</b> in ${count(g.length)} (${names(g)})${carries}
           <div class="g-load">${how} ${loadText(sp, row, rows)}</div>
           <div class="hint">Harvest: day ${row.days.join(', ')}${sp.sfh ? '' : '; replant on harvest days'}.</div></li>`);
       }
@@ -625,9 +675,112 @@
       const missing = allowedCrops().filter((c) => c.seasons.includes(season) && !grown.has(c.id)).map((c) => c.name);
       if (missing.length) lines.push(`<li class="g-missing"><span class="g-tag idle">Not grown</span> ${esc(missing.join(', '))}</li>`);
 
-      return `<div class="guide-season"><h4>${cap(season)}</h4><ul>${lines.join('') || '<li class="hint">Nothing planned</li>'}</ul></div>`;
+      const setupG = items.reduce((a, x) => a + (x.row.setup || 0), 0);
+      const spendG = items.reduce((a, x) => a + (x.row.cost || 0), 0);
+      const costLine = `<div class="g-cost">Buy on day ${day0}: <b>${money(setupG)}</b> · season total cost: ${money(spendG)}</div>`;
+      return `<div class="guide-season"><h4>${cap(season)}</h4>${costLine}<ul>${lines.join('') || '<li class="hint">Nothing planned</li>'}</ul></div>`;
     }).join('');
     return `<details class="guide"${guideOpen ? ' open' : ''}><summary>Season guide: what to do and when</summary><div class="guide-grid">${cards}</div></details>`;
+  }
+
+  // ---------- Shopping plan ----------
+  // Sam's General Store: day 1 of every season is a Monday, closed Wednesdays. Festival days are
+  // treated as closed when festivalsClosed is on (the safe assumption).
+  const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const weekday = (day) => WEEKDAYS[(day - 1) % 7];
+  const FESTIVAL_DAYS = { spring: [10, 21], summer: [12, 27], fall: [15, 28], winter: [17, 18, 19, 20, 21, 28] };
+
+  function shopOpen(season, day) {
+    const shop = state.farm.shop;
+    if (shop.computer) return true;
+    if (weekday(day) === 'Wed') return false;
+    return !(shop.festivalsClosed && FESTIVAL_DAYS[season].includes(day));
+  }
+
+  // Seeds are only sold in their season, so buy on the day you need them or the last open day before it.
+  function buyDay(season, day) {
+    for (let d = day; d >= 1; d--) if (shopOpen(season, d)) return d;
+    return day;
+  }
+
+  function closedReason(season, day) {
+    if (weekday(day) === 'Wed') return 'closed Wednesdays';
+    return state.farm.shop.festivalsClosed && FESTIVAL_DAYS[season].includes(day) ? 'festival day' : '';
+  }
+
+  // What has to be in hand on which day. SFH: every slot is loaded on the crop's first day (a finisher
+  // in a later season goes into slot 2 on day 1 of that season). By hand: each planting day.
+  function shoppingNeeds(all) {
+    const needs = [];
+    const add = (season, day, key, label, qty, unit, why) => { if (qty > 0) needs.push({ season, day, key, label, qty, unit, why }); };
+    const addResult = (r, tiles, sp, loadDay, why) => {
+      const fert = r.fertilizer;
+      if (sp.sfh) {
+        add(loadDay.season, loadDay.day, `seed:${r.crop.id}`, `${r.crop.name} seeds`, r.seedsBought * tiles, r.crop.seed, why);
+        if (fert.kind !== 'none') add(loadDay.season, loadDay.day, `fert:${fert.id}`, fert.name, r.fertilizerUsed * tiles, fert.cost, why);
+        return;
+      }
+      r.plantDays.forEach((d, i) => {
+        const at = C.toSeasonDay(r.seasons, d);
+        add(at.season, at.day, `seed:${r.crop.id}`, `${r.crop.name} seeds`, tiles, r.crop.seed, why);
+        if (fert.kind !== 'none' && (i === 0 || r.reapply)) add(at.season, at.day, `fert:${fert.id}`, fert.name, tiles, fert.cost, why);
+      });
+    };
+    for (const { sp, rows } of all) {
+      for (const row of rows) {
+        if (row.kind !== 'start' || !row.r.plantDays.length) continue;
+        const r = row.carry.r;
+        const start = { season: row.season, day: firstDay(row.season) };
+        addResult(r, sp.tiles, sp, start, sp.name);
+        const last = rows.find((x) => x.carry === row.carry && x.isLast);
+        const f = last && last.filler;
+        if (f) addResult(f.r, sp.tiles, sp, f.r.season === row.season ? start : { season: f.r.season, day: 1 }, sp.name);
+      }
+    }
+    return needs;
+  }
+
+  let shopOpenDetails = true;
+  function renderShop(all) {
+    if (!all.length) return '';
+    const shop = state.farm.shop;
+    const needs = shoppingNeeds(all);
+    const cards = D.SEASONS.filter(isActive).map((season) => {
+      const trips = new Map(); // buy day -> { items: Map(key -> {label, qty, cost}), forDays: Set }
+      for (const n of needs.filter((x) => x.season === season)) {
+        const b = buyDay(season, n.day);
+        if (!trips.has(b)) trips.set(b, { items: new Map(), forDays: new Set() });
+        const t = trips.get(b);
+        if (n.day !== b) t.forDays.add(n.day);
+        const it = t.items.get(n.key) || { label: n.label, qty: 0, cost: 0 };
+        it.qty += n.qty;
+        it.cost += n.qty * n.unit;
+        t.items.set(n.key, it);
+      }
+      let seasonTotal = 0;
+      const rowsHtml = [...trips.entries()].sort((a, b) => a[0] - b[0]).map(([day, t]) => {
+        const items = [...t.items.values()].sort((a, b) => b.cost - a.cost);
+        const total = items.reduce((a, it) => a + it.cost, 0);
+        seasonTotal += total;
+        const ahead = [...t.forDays].sort((a, b) => a - b).map((d) => `day ${d} (${closedReason(season, d)})`);
+        const note = ahead.length ? `<div class="hint">Includes what you need on ${ahead.join(', ')}; the shop is closed then.</div>` : '';
+        return `<tr><td class="left nowrap"><b>Day ${day}</b> ${weekday(day)}</td>
+          <td class="left">${items.map((it) => `${it.qty.toLocaleString()} ${esc(it.label)} <span class="hint">(${money(it.cost)})</span>`).join('<br>')}${note}</td>
+          <td><strong>${money(total)}</strong></td></tr>`;
+      }).join('');
+      const body = rowsHtml
+        ? `<table class="data shop-table"><thead><tr><th class="left">Buy on</th><th class="left">Items</th><th>Gold</th></tr></thead><tbody>${rowsHtml}</tbody></table>`
+        : '<p class="hint">Nothing to buy</p>';
+      return `<div class="guide-season"><h4>${cap(season)}</h4><div class="g-cost">Season shopping total: <b>${money(seasonTotal)}</b></div>${body}</div>`;
+    }).join('');
+    const closedTip = Object.entries(FESTIVAL_DAYS).map(([s, d]) => `${cap(s)} ${d.join(', ')}`).join('; ');
+    return `<details class="guide shop"${shopOpenDetails ? ' open' : ''}><summary>Shopping plan: what to buy each day</summary>
+      <div class="controls shop-controls">
+        <label title="The Sturdy computer orders from Sam's at any time, delivered to your mailbox within seconds"><input id="shopComputer" type="checkbox"${shop.computer ? ' checked' : ''}> I order online (Sturdy computer)</label>
+        <label title="Festival days: ${closedTip}"><input id="shopFestivals" type="checkbox"${shop.festivalsClosed ? ' checked' : ''}${shop.computer ? ' disabled' : ''}> Avoid festival days</label>
+        <span class="hint">Sam's General Store: day 1 is a Monday; closed Wednesdays (days 3, 10, 17, 24). Seeds are only sold in season, so nothing is bought before its season starts.</span>
+      </div>
+      <div class="guide-grid">${cards}</div></details>`;
   }
 
   function renderFarm() {
@@ -640,6 +793,9 @@
       rows.forEach((row) => { totals[row.season] += row.profit; });
       const year = rows.reduce((a, row) => a + row.profit, 0);
       const body = rows.map((row) => {
+        if (row.kind === 'before') {
+          return `<tr class="before"><td class="season-cell">${cap(row.season)}</td><td class="left hint" colspan="7">Before your fresh start (${startLabel()})</td></tr>`;
+        }
         const cfg = sp.seasons[row.season];
         let crop, fert;
         if (row.kind === 'cont') {
@@ -655,11 +811,11 @@
         const harvest = row.kind === 'empty' ? '' : `${row.part.harvests}${row.days.length ? ` <span class="days">day ${row.days.join(', ')}</span>` : ''}`;
         const best = row.kind === 'cont' ? '' : `<button type="button" class="ghost small" data-sp-best="${row.season}" title="Pick the most profitable crop (and finisher) for this season">Best</button>`;
         return `<tr class="${row.kind}">
-          <td class="season-cell">${cap(row.season)}</td>
+          <td class="season-cell">${cap(row.season)}${firstDay(row.season) > 1 ? `<div class="hint">from day ${firstDay(row.season)}</div>` : ''}</td>
           <td class="left">${crop}</td>
           <td>${fert}</td>
           <td class="left">${harvest}</td>
-          <td class="left">${loadText(sp, row, rows)}</td>
+          <td class="left">${loadText(sp, row, rows)}${row.setup ? `<div class="hint">Cost on day ${firstDay(row.season)}: ${money(row.setup)}</div>` : ''}</td>
           <td class="left filler">${fillerCell(sp, row)}</td>
           <td class="${signClass(row.profit)}">${row.kind === 'empty' ? '' : money(row.profit)}</td>
           <td>${best}</td>
@@ -685,11 +841,23 @@
 
     const tiles = sps.reduce((a, sp) => a + sp.tiles, 0);
     const year = D.SEASONS.reduce((a, s) => a + totals[s], 0);
+    const sum = (season, key) => all.reduce((a, { rows }) => a + (rows.find((r) => r.season === season)[key] || 0), 0);
+    const setup = Object.fromEntries(D.SEASONS.map((s) => [s, sum(s, 'setup')]));
+    const spend = Object.fromEntries(D.SEASONS.map((s) => [s, sum(s, 'cost')]));
+    const yearOf = (m) => D.SEASONS.reduce((a, s) => a + m[s], 0);
+    const first = D.SEASONS.find(isActive);
+    const cells = (m, fmt) => D.SEASONS.map((s) => (isActive(s) ? fmt(s, m[s]) : '<td class="hint">—</td>')).join('');
     $('#farmSummary').innerHTML = sps.length
-      ? `<table class="data narrow"><thead><tr><th>Sprinklers</th><th>Tiles</th>${D.SEASONS.map((s) => `<th>${cap(s)}</th>`).join('')}<th>Year</th></tr></thead>
-        <tbody><tr><td>${sps.length}</td><td>${tiles}</td>${D.SEASONS.map((s) => `<td class="${signClass(totals[s])}">${money(totals[s])}</td>`).join('')}<td class="${signClass(year)}"><strong>${money(year)}</strong></td></tr></tbody></table>`
+      ? `<p class="first-day">${sps.length} sprinklers, ${tiles} tiles. <b>Gold needed on ${cap(first)} day ${firstDay(first)}${freshStart() ? ' (your start)' : ''}: ${money(setup[first])}</b></p>
+        <table class="data narrow farm-costs"><thead><tr><th></th>${D.SEASONS.map((s) => `<th>${cap(s)}</th>`).join('')}<th>Year</th></tr></thead>
+        <tbody>
+          <tr><th class="left" title="Seeds and fertilizer bought on the first day of the season. With an SFH that is everything loaded into its slots for the crop, including the finisher">Setup on first day</th>${cells(setup, (s, v) => `<td>${money(v)}<div class="hint">day ${firstDay(s)}</div></td>`)}<td>${money(yearOf(setup))}</td></tr>
+          <tr><th class="left" title="All seeds and fertilizer used during the season (main crop replants and finishers included)">Total cost</th>${cells(spend, (s, v) => `<td>${money(v)}</td>`)}<td><strong>${money(yearOf(spend))}</strong></td></tr>
+          <tr><th class="left">Profit</th>${cells(totals, (s, v) => `<td class="${signClass(v)}">${money(v)}</td>`)}<td class="${signClass(year)}"><strong>${money(year)}</strong></td></tr>
+        </tbody></table>`
       : '';
     $('#farmGuide').innerHTML = renderGuide(all);
+    $('#farmShop').innerHTML = renderShop(all);
     $('#farmMap').innerHTML = renderMap(all);
   }
 
@@ -703,6 +871,7 @@
   // Diagram cell for one sprinkler in one season.
   function mapSeasonCell(sp, rows, season) {
     const row = rows.find((r) => r.season === season);
+    if (row.kind === 'before') return { body: '<div class="m-crop m-empty">before start</div>', hue: '' };
     if (row.kind === 'empty') return { body: '<div class="m-crop m-empty">empty</div>', hue: '' };
     const r = row.r;
     const next = D.SEASONS[D.SEASONS.indexOf(season) + 1];
@@ -728,6 +897,7 @@
   function mapYearCell(sp, rows) {
     const lines = rows.map((row) => {
       const ab = `<span class="m-s">${SEASON_ABBR[row.season]}</span>`;
+      if (row.kind === 'before') return `<div class="m-line m-empty">${ab} not started</div>`;
       if (row.kind === 'empty') return `<div class="m-line m-empty">${ab} —</div>`;
       let txt = esc(row.r.crop.name);
       if (row.kind === 'cont') txt = `↳ ${txt}`;
@@ -777,6 +947,11 @@
     $('#autoCover').checked = a.coverAll;
     $('#autoFert').value = a.fertilizer;
     $('#autoGoal').value = a.goal;
+    const st = state.farm.start;
+    $('#startMode').value = st.mode;
+    $('#startSeason').innerHTML = seasonOptions(st.season);
+    $('#startDay').value = st.day;
+    $('#startWhen').hidden = st.mode !== 'fresh';
   }
 
   function applyBest(sp, season) {
@@ -849,6 +1024,13 @@ $('#autoFert').addEventListener('change', () => {
 });
 $('#autoGoal').addEventListener('change', () => { farm().auto.goal = $('#autoGoal').value; changed(); });
 $('#autoCover').addEventListener('change', () => { farm().auto.coverAll = $('#autoCover').checked; changed(); });
+const startChanged = () => {
+  changed();
+  setStatus('Start changed. Click Auto-plan crops to re-plan for it.');
+};
+$('#startMode').addEventListener('change', () => { farm().start.mode = $('#startMode').value; startChanged(); });
+$('#startSeason').addEventListener('change', () => { farm().start.season = $('#startSeason').value; startChanged(); });
+$('#startDay').addEventListener('change', () => { farm().start.day = clampInt($('#startDay').value, 1, D.SEASON_DAYS, 1); startChanged(); });
     $('#btnAutoPlan').addEventListener('click', () => {
   if (planned(farm().sprinklers).length && !confirm('Replace the crops on every sprinkler with a new plan?')) return;
   const { skipped } = autoPlan();
@@ -857,6 +1039,13 @@ $('#autoCover').addEventListener('change', () => { farm().auto.coverAll = $('#au
   setStatus(short.length ? `Plan built. Not enough sprinklers to grow every crop (${short.join(', ')} left out)` : `Plan built for ${farm().sprinklers.length} sprinklers`, !!short.length);
     });
     $('#farmGuide').addEventListener('toggle', (e) => { guideOpen = e.target.open; }, true);
+    $('#farmShop').addEventListener('toggle', (e) => { if (e.target.matches('details')) shopOpenDetails = e.target.open; }, true);
+    $('#farmShop').addEventListener('change', (e) => {
+      if (e.target.id === 'shopComputer') farm().shop.computer = e.target.checked;
+      else if (e.target.id === 'shopFestivals') farm().shop.festivalsClosed = e.target.checked;
+      else return;
+      changed();
+    });
 
 $('#farmMap').addEventListener('click', (e) => {
   const tab = e.target.closest('[data-map-view]');
@@ -907,7 +1096,7 @@ $('#farmMap').addEventListener('click', (e) => {
       } else if (btn.dataset.spAction === 'bestAll') {
         let covered = [];
         for (const s of D.SEASONS) {
-          if (covered.includes(s)) continue;
+          if (covered.includes(s) || !isActive(s)) continue;
           const best = applyBest(sp, s);
           covered = best ? C.lifeSeasons(best.crop, s, 0, true) : [];
         }

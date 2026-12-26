@@ -189,6 +189,22 @@
 
       autoBuild(1, 1, false);
       check('auto-plan without coverage uses best crop', cropsIn('spring')[0] === 'cauliflower' && /Not grown/.test(guideCard('Spring')), '');
+      const shopCard = (season) => [...doc.querySelectorAll('#farmShop .guide-season')].find((c) => c.querySelector('h4').textContent === season).textContent;
+      check('first-day gold shown', /Gold needed on Spring day 1: 13,200/.test($('#farmSummary').textContent), $('#farmSummary').textContent.slice(0, 120));
+      check('setup and total cost rows', /Setup on first day/.test($('#farmSummary').textContent) && /Total cost/.test($('#farmSummary').textContent), '');
+      check('shopping plan buys SFH load on day 1', /Day 1 Mon\s*160 Cauliflower seeds.*80 Potato seeds[^]*13,200/.test(shopCard('Spring')), shopCard('Spring').slice(0, 160));
+      $('#startMode').value = 'fresh'; fire($('#startMode'), 'change');
+      $('#startSeason').value = 'summer'; fire($('#startSeason'), 'change');
+      $('#startDay').value = '3'; fire($('#startDay'), 'change');
+      $('#btnAutoPlan').click();
+      check('fresh start leaves earlier seasons unplanned', cropsIn('spring')[0] === 'cont' && /Before your fresh start \(Summer day 3\)/.test(guideCard('Spring')), cropsIn('spring').join());
+      check('fresh start plants on start day', /Day 3 /.test(guideCard('Summer')) && /Gold needed on Summer day 3 \(your start\)/.test($('#farmSummary').textContent), guideCard('Summer').slice(0, 160));
+      check('shop closed Wednesday: buy the day before', /Day 2 Tue/.test(shopCard('Summer')) && /day 3 \(closed Wednesdays\)/.test(shopCard('Summer')), shopCard('Summer').slice(0, 200));
+      $('#shopComputer').checked = true; fire($('#shopComputer'), 'change');
+      check('online orders ignore closures', /Day 3 Wed/.test(shopCard('Summer')), shopCard('Summer').slice(0, 120));
+      $('#shopComputer').checked = false; fire($('#shopComputer'), 'change');
+      $('#startMode').value = 'running'; fire($('#startMode'), 'change');
+      check('start settings autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.start.day === 3, '');
       autoBuild(2, 1, true);
       check('auto-plan reports too few sprinklers', /left out/.test($('#status').textContent), $('#status').textContent);
 

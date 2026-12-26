@@ -22,7 +22,11 @@ Open `index.html` in your browser by double-clicking it.
     - what to load on day 1, and with how many seeds;
     - finisher switch days;
     - what to leave planted on day 28 because it carries into the next season;
-    - idle sprinklers and crops not grown.
+    - idle sprinklers and crops not grown;
+    - the gold to spend on day 1 and the season's total cost.
+  - **Farm** start: *Running for years* (default) plans a steady year where crops carry over between seasons. *Fresh start / rebuild* takes a season and day. Nothing is planned before that date, nothing carries into the start season, and crops go in on the start day. An SFH placed or filled during the day plants the next morning, so use the day after you rebuild.
+  - **Costs**: the summary shows the gold needed on the first day, the setup cost on each season's first day (for an SFH, everything loaded into its slots), each season's total cost and the year total.
+  - **Shopping plan** lists what to buy on which day at Sam's General Store. Day 1 of each season is a Monday and the shop is closed Wednesdays. Festival days are avoided by default (you can turn this off). When the shop is closed on a day you need something, it is bought on the last open day before. Seeds are only sold in season, so nothing is bought before its season starts. Tick **I order online (Sturdy computer)** to ignore shop hours.
   - All tiles under a sprinkler are assumed planted, so the SFH finisher trick works with exact seed counts.
 - **Compare crops**: choose a season, planting day, tile count and fertilizer to rank the crops by profit. Click a column to sort it. Use **+ Plan** to add a crop to your plan.
 - **My plan**: add and edit plantings, see totals, and check the calendar. Set **Farm tiles** to highlight days that use more tiles than you have.

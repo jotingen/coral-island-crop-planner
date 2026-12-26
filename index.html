@@ -55,6 +55,14 @@
           <label title="Every crop available at your town rank gets at least one sprinkler each season"><input id="autoCover" type="checkbox" checked> Grow every crop each season</label>
           <button id="btnAutoPlan" type="button">Auto-plan crops</button>
         </div>
+        <div class="controls">
+          <label title="Running for years: a steady year where multi-season crops carry over. Fresh start: a new farm or a rebuilt layout, so nothing is in the ground before the start date">Farm
+            <select id="startMode"><option value="running">Running for years</option><option value="fresh">Fresh start / rebuild</option></select></label>
+          <span id="startWhen">
+            <label>Season <select id="startSeason"></select></label>
+            <label title="First day crops are in the ground. An SFH placed or filled during the day plants the next morning, so use the day after you rebuild">Day <input id="startDay" type="number" min="1" max="28"></label>
+          </span>
+        </div>
         <p class="hint">Each group is a rectangle of one sprinkler type. Sprinklers are named by position: column letter + row number (B3 = 2nd column, 3rd row);
           with several groups the group number comes first (2-B3). SFH and fertilizer apply to every sprinkler; change single sprinklers in the details below.
           Auto-plan puts the crops you must grow on the smallest sprinklers (far end first) and fills the rest with the best earner from A1.</p>
@@ -62,6 +70,7 @@
       <div id="farmSummary"></div>
       <div id="farmMap"></div>
       <div id="farmGuide"></div>
+      <div id="farmShop"></div>
       <details id="farmDetails" class="guide">
         <summary>Sprinkler details (edit crops by hand)</summary>
         <p class="hint">Each sprinkler grows one crop per season. With Auto SFH it replants and fertilizes every fresh seed each morning.
