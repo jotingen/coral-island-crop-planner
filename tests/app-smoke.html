@@ -265,18 +265,17 @@
       check('min yield shortfall gives sprinkler count', /you need at least \d+ sprinklers of \d+ tiles/.test($('#status').textContent) && /Below the minimum/.test($('#status').textContent), $('#status').textContent);
       setMin('osmium', 0); setMode('profit'); $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
 
-      const sfhBox = $('#autoSfh'), qBox = $('#setQualitySkill');
-      sfhBox.checked = true; fire(sfhBox, 'change');
-      qBox.checked = true; fire(qBox, 'change');
-      check('Quality Crop skill turns SFH off', !$('#autoSfh').checked, String($('#autoSfh').checked));
-      const spBox = doc.querySelector('[data-sp-field="sfh"]');
-      check('Quality Crop skill clears per-sprinkler SFH', spBox && !spBox.checked, String(spBox && spBox.checked));
+      const qBox = $('#setQualitySkill');
       $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
-      check('SFH turns Quality Crop skill off', !qBox.checked, String(qBox.checked));
       qBox.checked = true; fire(qBox, 'change');
-      const spBox2 = doc.querySelector('[data-sp-field="sfh"]');
-      spBox2.checked = true; fire(spBox2, 'change');
-      check('per-sprinkler SFH turns Quality Crop skill off', !qBox.checked, String(qBox.checked));
+      check('Quality Crop skill can be on with SFH', qBox.checked && $('#autoSfh').checked, '');
+      check('SFH group notes skill not applied', /doesn't apply/.test(doc.querySelector('.group-row .skill-note')?.textContent || '')
+        && doc.querySelectorAll('.sprinkler .skill-note').length === 16, '');
+      const spBox = doc.querySelector('[data-sp-field="sfh"]');
+      spBox.checked = false; fire(spBox, 'change');
+      check('mixed group note counts SFH sprinklers', /15 of 16 use Auto SFH/.test(doc.querySelector('.group-row .skill-note')?.textContent || ''), doc.querySelector('.group-row')?.textContent);
+      qBox.checked = false; fire(qBox, 'change');
+      check('no skill notes when skill off', !doc.querySelector('.skill-note'), '');
       $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
 
       check('no page errors', errors.length === 0, errors.join('; '));

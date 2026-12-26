@@ -204,14 +204,7 @@
     if (groups.length) s.farm.groups = groups;
     s.farm.sprinklers = sps;
     syncGrid(s.farm);
-    if (s.farm.auto.sfh || sps.some((sp) => sp.sfh)) s.settings.qualitySkill = false;
     return s;
-  }
-
-  // Quality Crop skill only works on hand harvests, so it and SFH are mutually exclusive.
-  function sfhTurnedOn() {
-    state.settings.qualitySkill = false;
-    $('#setQualitySkill').checked = false;
   }
 
   // ---------- Storage ----------
@@ -319,13 +312,7 @@
     on('#setReplant', (t) => { state.settings.replant = t.checked; });
     on('#setReapply', (t) => { state.settings.reapplyFertilizer = t.checked; });
     on('#setFlashRegrow', (t) => { state.settings.flashAffectsRegrowth = t.checked; });
-    on('#setQualitySkill', (t) => {
-      state.settings.qualitySkill = t.checked;
-      if (t.checked) {
-        state.farm.auto.sfh = false;
-        for (const sp of state.farm.sprinklers) sp.sfh = false;
-      }
-    });
+    on('#setQualitySkill', (t) => { state.settings.qualitySkill = t.checked; });
     on('#setFarmTiles', (t) => { state.settings.farmTiles = clampInt(t.value, 0, 100000, 0); t.value = state.settings.farmTiles; });
     $('#planName').addEventListener('change', (e) => { state.name = e.target.value.trim().slice(0, 60) || 'My plan'; e.target.value = state.name; persist(); });
   }
@@ -994,6 +981,7 @@
           <select data-sp-field="type" aria-label="Sprinkler type">${options(D.SPRINKLERS.map((t) => [t.id, t.name]), sp.type)}</select>
           <label title="Watered tiles you actually plant (fewer if something blocks the area)">Tiles <input data-sp-field="tiles" type="number" min="1" max="80" value="${sp.tiles}"></label>
           <label title="Auto SFH plants, fertilizes and harvests every morning"><input data-sp-field="sfh" type="checkbox"${sp.sfh ? ' checked' : ''}> Auto SFH</label>
+          ${sp.sfh && state.settings.qualitySkill ? '<span class="hint skill-note" title="SFH harvests don\'t trigger skills">Quality Crop skill not applied</span>' : ''}
           <span class="grow"></span>
           <span class="sp-year">Year: <strong class="${signClass(year)}">${money(year)}</strong></span>
           <button type="button" class="small" data-sp-action="bestAll" title="Pick the best crop for every season">Best for all seasons</button>
@@ -1141,12 +1129,20 @@
     const groups = state.farm.groups;
     if (!$('#autoFert').innerHTML) $('#autoFert').innerHTML = fertOptions(a.fertilizer);
     const types = D.SPRINKLERS.map((t) => [t.id, t.name]);
+    const skillNote = (grp) => {
+      if (!state.settings.qualitySkill) return '';
+      const sps = state.farm.sprinklers.filter((sp) => sp.g === grp.id);
+      const n = sps.filter((sp) => sp.sfh).length;
+      if (!n) return '';
+      return `<span class="hint skill-note">${n === sps.length ? 'Auto SFH' : `${n} of ${sps.length} use Auto SFH`}: Quality Crop skill doesn't apply to SFH harvests${n === sps.length ? ' here' : ' on those'}.</span>`;
+    };
     $('#farmGroups').innerHTML = groups.map((grp, gi) => `<div class="controls group-row" data-group="${esc(grp.id)}">
         <strong class="group-label">Group ${gi + 1}</strong>
         <label title="Sprinklers across (columns A, B, C…)">Columns <input data-group-field="cols" type="number" min="1" max="${GRID_MAX}" value="${grp.cols}"></label>
         <label title="Sprinklers down (rows 1, 2, 3…)">Rows <input data-group-field="rows" type="number" min="1" max="${GRID_MAX}" value="${grp.rows}"></label>
         <label>Type <select data-group-field="type">${options(types, grp.type)}</select></label>
         ${groups.length > 1 ? `<button type="button" class="ghost small" data-group-remove title="Remove this group">Remove</button>` : ''}
+        ${skillNote(grp)}
       </div>`).join('');
     $('#btnAddGroup').disabled = groups.length >= GROUP_MAX;
     $('#autoSfh').checked = a.sfh;
@@ -1223,7 +1219,6 @@ $('#btnAddGroup').addEventListener('click', () => {
 $('#autoSfh').addEventListener('change', () => {
   farm().auto.sfh = $('#autoSfh').checked;
   for (const sp of farm().sprinklers) sp.sfh = farm().auto.sfh;
-  if (farm().auto.sfh) sfhTurnedOn();
   changed();
 });
 $('#autoFert').addEventListener('change', () => {
@@ -1309,10 +1304,7 @@ $('#farmMap').addEventListener('click', (e) => {
         sp.type = t.value;
         sp.tiles = D.SPRINKLERS.find((x) => x.id === t.value).tiles;
       } else if (field === 'tiles') sp.tiles = clampInt(t.value, 1, 80, sp.tiles);
-      else if (field === 'sfh') {
-        sp.sfh = t.checked;
-        if (sp.sfh) sfhTurnedOn();
-      }
+      else if (field === 'sfh') sp.sfh = t.checked;
       else {
         const cfg = sp.seasons[t.dataset.season];
         cfg[field] = t.value;

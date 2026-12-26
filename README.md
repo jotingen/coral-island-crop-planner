@@ -23,7 +23,7 @@ Open `index.html` in your browser by double-clicking it.
       - *Most gold with minimum yields* first gives every crop enough sprinklers to reach your minimum expected items, gold-or-better items and osmium items each season (crops carried over count), then fills the rest with the best earner. Minimums that your seed upgrade and fertilizer can't reach (for example osmium without Fertilizer II) are reported; otherwise, if there aren't enough sprinklers, it gives how many you'd need.
       - *Even produce* hands out sprinklers so every crop ends up with about the same number of items each season.
     - **Expected produce per crop** (under the cost table) lists each crop's expected items, gold-or-better items and osmium items per season. With minimum yields, cells below a minimum are red.
-    - **Quality Crop skill** (settings bar): the Farming skill's 10% chance to harvest one quality tier higher. It only applies to hand harvests; Auto SFH harvests don't trigger it, so ticking it turns SFH off on every sprinkler, and turning SFH on (for the farm or any sprinkler) unticks it.
+    - **Quality Crop skill** (settings bar): the Farming skill's 10% chance to harvest one quality tier higher. It only applies to hand harvests; Auto SFH harvests don't trigger it, so sprinklers and groups using SFH show a note that the skill isn't applied there.
   - **Season guide** lists, for each season:
     - what to keep from last season;
     - what to load on day 1, and with how many seeds;
