@@ -1057,7 +1057,9 @@
     const html = all.map(({ sp, rows }) => {
       rows.forEach((row) => { totals[row.season] += row.profit; });
       const year = rows.reduce((a, row) => a + row.profit, 0);
-      const body = rows.map((row) => {
+      const body = rows.map((row, ri) => {
+        const next = rows[(ri + 1) % rows.length];
+        const after = row.profit - (next.cost || 0);
         const cfg = sp.seasons[row.season];
         let crop, fert;
         if (row.kind === 'cont') {
@@ -1082,7 +1084,7 @@
           <td class="left">${harvest}</td>
           <td class="left">${loadText(sp, row, rows)}${row.setup ? `<div class="hint">Cost on day ${firstDay(row.season)}: ${money(row.setup)}</div>` : ''}</td>
           <td class="left filler">${fillerCell(sp, row)}</td>
-          <td class="${signClass(row.profit)}">${row.kind === 'empty' ? '' : money(row.profit)}</td>
+          <td class="${signClass(row.profit)}">${row.kind === 'empty' ? '' : `${money(row.profit)}<div class="hint after-next ${signClass(after)}" title="This season's profit minus the seeds and fertilizer for ${cap(next.season)} on this sprinkler">after ${cap(next.season)} supplies: ${money(after)}</div>`}</td>
           <td>${best}</td>
         </tr>`;
       }).join('');
@@ -1129,6 +1131,7 @@
           <tr><th class="left" title="Only the seeds and fertilizer for the first planting on every sprinkler. Load the SFH with just that, then top it up before the next replant or finisher">Minimum on first day</th>${cells(minSetup, (s, v) => `<td>${money(v)}${nextBuy[s] ? `<div class="hint">rest by day ${nextBuy[s]}</div>` : ''}</td>`)}<td>${money(yearOf(minSetup))}</td></tr>
           <tr><th class="left" title="All seeds and fertilizer used during the season (main crop replants and finishers included)">Total cost</th>${cells(spend, (s, v) => `<td>${money(v)}</td>`)}<td><strong>${money(yearOf(spend))}</strong></td></tr>
           <tr><th class="left">Profit</th>${cells(totals, (s, v) => `<td class="${signClass(v)}">${money(v)}</td>`)}<td class="${signClass(year)}"><strong>${money(year)}</strong></td></tr>
+          <tr class="after-next"><th class="left" title="The season's profit minus the next season's total cost (seeds and fertilizer bought for it)">Profit after next season's supplies</th>${cells(totals, (s, v) => { const n = shown[(shown.indexOf(s) + 1) % 4]; const x = v - spend[n]; return `<td class="${signClass(x)}">${money(x)}<div class="hint">after ${cap(n)}</div></td>`; })}<td></td></tr>
           ${fund.rows}
         </tbody></table>${fund.notes}${produceTable(all)}`
       : '';

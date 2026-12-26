@@ -289,6 +289,8 @@
       $('#btnAutoPlan').click();
       check('running self-funded: the year pays for next Spring', !doc.querySelector('tr.fund-left td.neg') && /pays for the next Spring/.test(doc.querySelector('.fund-cadence')?.textContent || '')
         && fundText('fund-left').some((t) => /^0\D/.test(t + ' ')) && !/Not enough gold/.test($('#status').textContent), $('#status').textContent + fundText('fund-left'));
+      check('profit after next season shown', doc.querySelectorAll('.sprinkler .after-next').length > 0 && /after \w+ supplies/.test(doc.querySelector('.sprinkler .after-next').textContent)
+        && doc.querySelectorAll('tr.after-next td').length === 5, doc.querySelector('.sprinkler .after-next')?.textContent);
       $('#autoSelfFund').checked = false; fire($('#autoSelfFund'), 'change');
       check('no gold rows without limits', !doc.querySelector('tr.fund-before'), '');
       $('#startGold').value = 0; fire($('#startGold'), 'change');
