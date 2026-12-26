@@ -189,3 +189,4 @@ table.data tr.proc-first td { border-top: 2px solid var(--line); }
 .check-pop label { display: block; white-space: nowrap; padding: 1px 0; }
 .check-pop .check-all { font-style: italic; }
 .check-list { max-height: 260px; overflow-y: auto; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.station-input { width: 7ch; }

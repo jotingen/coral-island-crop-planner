@@ -48,11 +48,11 @@
       app: APP_ID,
       version: STATE_VERSION,
       name: 'My farm',
-      settings: { rank: 'F', seedUpgrade: 'basic', replant: true, reapplyFertilizer: true, qualitySkill: false, refills: 1 },
+      settings: { rank: 'F', seedUpgrade: 'basic', replant: true, reapplyFertilizer: true, qualitySkill: false, processed: false, refills: 1 },
       compare: { season: 'spring', day: 1, tiles: 1, fertilizer: 'none', showLocked: false, sortKey: 'profitPerDay', sortDir: -1 },
       process: { quality: 'osmium', sort: 'pct', hideSeasons: [], hideCrops: [] },
       fertilizers: defaultFertilizers(),
-      farm: { groups: [defaultGroup()], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), view: 'spring' },
+      farm: { groups: [defaultGroup()], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), view: 'spring', stations: {} },
     };
     syncGrid(s.farm);
     return s;
@@ -64,6 +64,8 @@
   }
 
   const GOALS = ['profit', 'labor', 'roi', 'minYield', 'even'];
+  // Artisan machines that take crops (Bee houses don't: they don't use up the flowers).
+  const MACHINES = [...new Set(Object.values(D.PROCESSING).flat(2).filter((st) => !st.bee).map((st) => st.machine))].sort();
   const FILL_FROM = ['corner', 'top', 'center', 'bottom'];
   // Quality tiers, in produce() order after the item total.
   const MIN_KEYS = ['basic', 'bronze', 'silver', 'gold', 'osmium'];
@@ -158,7 +160,7 @@
     const rs = raw.settings || {};
     if (D.RANKS.includes(rs.rank)) s.settings.rank = rs.rank;
     if (D.SEED_UPGRADES.some((u) => u.id === rs.seedUpgrade)) s.settings.seedUpgrade = rs.seedUpgrade;
-    for (const k of ['replant', 'reapplyFertilizer', 'qualitySkill']) if (typeof rs[k] === 'boolean') s.settings[k] = rs[k];
+    for (const k of ['replant', 'reapplyFertilizer', 'qualitySkill', 'processed']) if (typeof rs[k] === 'boolean') s.settings[k] = rs[k];
     s.settings.refills = clampInt(rs.refills, 1, 24, 1);
 
     const rc = raw.compare || {};
@@ -195,6 +197,8 @@
     if (FILL_FROM.includes(ra.fillFrom)) s.farm.auto.fillFrom = ra.fillFrom;
     for (const k of MIN_KEYS) s.farm.auto.min[k] = clampInt((ra.min || {})[k], 0, 100000, 0);
     if (MAP_VIEWS.includes(rfarm.view)) s.farm.view = rfarm.view;
+    const rsta = rfarm.stations || {};
+    for (const m of MACHINES) if (rsta[m] != null) s.farm.stations[m] = clampInt(rsta[m], 0, 100000, 0);
     const rst = rfarm.start || {};
     if (rst.mode === 'running' || rst.mode === 'fresh') s.farm.start.mode = rst.mode;
     if (D.SEASONS.includes(rst.season)) s.farm.start.season = rst.season;
@@ -293,47 +297,102 @@
     D.CROPS.filter((c) => c.seasons.includes(season)).map((c) => [c.id, c.name + (C.rankAllows(c.rank, state.settings.rank) ? '' : ` (rank ${c.rank})`)]),
     sel,
   );
-  // Machines needed to turn the farm's expected harvest into each crop's best product (as in the
-  // processed sales). A machine is loaded `refills` times a day, so each item holds it for its
-  // processing time rounded up to the next load.
-  let stationsOpen = false;
-  function stationsTable(all) {
+  // ---------- Processing ----------
+  const procOn = () => state.settings.processed;
+  // Machine-days per season: your stations, or unlimited.
+  const stationCap = () => Object.fromEntries(MACHINES.map((m) => [m, (state.farm.stations[m] || 0) * D.SEASON_DAYS]));
+  const unlimitedCap = () => Object.fromEntries(MACHINES.map((m) => [m, Infinity]));
+  // Machine-days one item holds each machine. A machine is loaded `refills` times a day, so a job holds
+  // it for its processing time rounded up to the next load.
+  function optionUse(o) {
     const slot = 24 / state.settings.refills;
-    const seasons = seasonsShown();
-    const need = new Map(); // machine -> season -> machine-days
-    const items = new Map(); // product name -> count over the year
-    const add = (r, season, tiles) => {
-      const n = produce(r, season)[0] * tiles;
-      if (!n) return;
-      for (const st of r.procPlan.steps) {
-        const m = need.get(st.machine) || {};
-        m[season] = (m[season] || 0) + n * Math.ceil(st.hours / slot - 1e-9) * slot / 24;
-        need.set(st.machine, m);
+    const use = {};
+    for (const st of o.steps) use[st.machine] = (use[st.machine] || 0) + Math.ceil(st.hours / slot - 1e-9) * slot / 24;
+    return use;
+  }
+  // Shares a season's machine time out over its harvest. entries: [{ r, n }] (n items of run r). Items
+  // go to the products earning the most gold per machine-day first (with unlimited machines: the most
+  // gold), then spare machine time upgrades items to products earning more per item; what doesn't fit
+  // is sold raw. `cap` (machine -> machine-days left) is used up.
+  // Returns gains (extra gold per entry over selling raw) and done ([{ o, k, use, name }]).
+  function allocate(entries, cap) {
+    const offers = [];
+    entries.forEach((e, ei) => {
+      if (!(e.n > 0)) return;
+      const odds = e.r.qualityOdds || [100, 0, 0, 0, 0];
+      for (const o of C.procOptions(e.r.crop.id)) {
+        const gain = o.prices.reduce((t, p, i) => t + (odds[i] / 100) * p, 0) - e.r.pricePerItem;
+        if (gain <= 0) continue;
+        const use = optionUse(o);
+        const md = Object.entries(use).reduce((t, [m, d]) => t + (Number.isFinite(cap[m]) ? d : 0), 0);
+        offers.push({ ei, o, gain, use, ratio: md ? gain / md : Infinity });
       }
-      if (r.procPlan.steps.length) {
-        const last = r.procPlan.steps[r.procPlan.steps.length - 1].name.replace('{c}', r.crop.name);
-        items.set(last, (items.get(last) || 0) + n);
-      }
-    };
-    for (const { sp, rows } of all) {
-      for (const row of rows) {
-        if (row.kind !== 'start' && row.kind !== 'cont') continue;
-        add(row.r, row.season, sp.tiles);
-        if (row.filler) add(row.filler.r, row.season, sp.tiles);
+    });
+    offers.sort((a, b) => b.ratio - a.ratio || b.gain - a.gain);
+    const left = entries.map((e) => e.n || 0);
+    // Most of `k` items whose per-item machine use changes by `d` that fits the machine time left.
+    const fit = (k, d) => Object.entries(d).reduce((x, [m, v]) => (v > 0 && Number.isFinite(cap[m]) ? Math.min(x, cap[m] / v) : x), k);
+    const spend = (k, d) => { for (const [m, v] of Object.entries(d)) if (Number.isFinite(cap[m])) cap[m] -= k * v; };
+    const done = [];
+    for (const f of offers) {
+      const k = fit(left[f.ei], f.use);
+      if (k <= 1e-9) continue;
+      spend(k, f.use);
+      left[f.ei] -= k;
+      done.push({ ei: f.ei, o: f.o, k, use: f.use, gain: f.gain });
+    }
+    for (const a of done.slice()) {
+      for (const b of offers.filter((f) => f.ei === a.ei && f.gain > a.gain).sort((x, y) => y.gain - x.gain)) {
+        if (a.k <= 1e-9) break;
+        const d = {};
+        for (const m of new Set(Object.keys(a.use).concat(Object.keys(b.use)))) d[m] = (b.use[m] || 0) - (a.use[m] || 0);
+        const k = fit(a.k, d);
+        if (k <= 1e-9) continue;
+        spend(k, d);
+        a.k -= k;
+        done.push({ ei: b.ei, o: b.o, k, use: b.use, gain: b.gain });
       }
     }
-    const intro = `<p class="hint">Machines to turn the expected harvest into each crop's best product (the processed sales figure; see the Processing tab), with each machine loaded ${state.settings.refills}? a day (a job waits for the next load; change this in the settings bar). <strong>Each season</strong> keeps up within that season; <strong>Year</strong> clears the whole year's harvest by the end of the year, with stock waiting between seasons. Aging barrels run twice as fast in a shed or cellar, which would halve their count. Processed sales are counted in the harvest season.</p>`;
-    if (!need.size) return `<details class="guide stations"${stationsOpen ? ' open' : ''}><summary>Processing stations needed</summary>${intro}<p class="hint">No planted crop is worth more processed (honey isn't counted: a Bee house doesn't use up the flowers).</p></details>`;
+    const gains = entries.map(() => 0);
+    for (const a of done) gains[a.ei] += a.k * a.gain;
+    return { gains, done: done.filter((a) => a.k > 1e-9) };
+  }
+  // Harvest entries of a pick in one season on `tiles` tiles (main crop, and its finisher).
+  const pickEntries = (p, season, tiles) => [{ r: p.r, n: produce(p.r, season)[0] * tiles }]
+    .concat(p.filler ? [{ r: p.filler.r, n: produce(p.filler.r, season)[0] * tiles }] : []);
+
+  // Machines you have, and what it takes to process the whole planned harvest into each crop's best
+  // product: per season (keeping up within the season), the most any season needs, and the year.
+  let stationsOpen = false;
+  function stationsTable(procAll) {
+    const seasons = seasonsShown();
     const days = D.SEASON_DAYS;
-    const rowsHtml = [...need.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([machine, s]) => {
-      const year = seasons.reduce((t, x) => t + (s[x] || 0), 0);
-      return `<tr><th class="left">${esc(machine)}</th>${seasons.map((x) => `<td>${s[x] ? Math.ceil(s[x] / days - 1e-9) : ''}</td>`).join('')}
-        <td><strong>${Math.max(...seasons.map((x) => Math.ceil((s[x] || 0) / days - 1e-9)))}</strong></td><td>${Math.ceil(year / (days * seasons.length) - 1e-9)}</td></tr>`;
+    const need = Object.fromEntries(MACHINES.map((m) => [m, {}]));
+    const items = new Map();
+    for (const s of seasons) {
+      for (const { o, k, use } of (procAll[s] || { done: [] }).done) {
+        for (const [m, d] of Object.entries(use)) need[m][s] = (need[m][s] || 0) + k * d;
+        const name = o.steps[o.steps.length - 1].name;
+        items.set(name, (items.get(name) || 0) + k);
+      }
+    }
+    const up = (x) => Math.ceil(x - 1e-9);
+    const rowsHtml = MACHINES.map((m) => {
+      const s = need[m];
+      const each = Math.max(0, ...seasons.map((x) => up((s[x] || 0) / days)));
+      const year = up(seasons.reduce((t, x) => t + (s[x] || 0), 0) / (days * seasons.length));
+      const have = state.farm.stations[m] || 0;
+      return `<tr><th class="left">${esc(m)}</th><td><input type="number" min="0" step="1" class="station-input" data-station="${esc(m)}" value="${have}"></td>
+        ${seasons.map((x) => `<td>${s[x] ? up(s[x] / days) : ''}</td>`).join('')}
+        <td class="${procOn() && have < each ? 'thin' : ''}"><strong>${each || ''}</strong></td><td class="${procOn() && have < year ? 'neg' : ''}">${year || ''}</td></tr>`;
     }).join('');
     const products = [...items.entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => `${esc(name)} ${money(n)}`).join(', ');
-    return `<details class="guide stations"${stationsOpen ? ' open' : ''}><summary>Processing stations needed</summary>${intro}
-      <table class="data narrow"><thead><tr><th class="left">Machine</th>${seasons.map((x) => `<th>${cap(x)}</th>`).join('')}<th>Each season</th><th>Year</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-      <p class="hint">Products per year: ${products}.</p></details>`;
+    return `<details class="guide stations"${stationsOpen ? ' open' : ''}><summary>Processing stations</summary>
+      <p class="hint">Enter the machines you have. With <b>Sell processed</b> ticked (settings bar), each season's machine time goes to the products earning the most gold per machine-day, the rest is sold raw, and auto-plan picks crops with that in mind.
+        The other columns are what it takes to process the whole planned harvest into each crop's best product: <b>each season</b> keeps up within every season; <b>Year</b> clears the year's harvest by year end, with stock waiting between seasons.
+        Machines are loaded ${state.settings.refills}&times; a day (settings bar); a job that ends between loads waits for the next one. Aging barrels run twice as fast in a shed or cellar, which isn't counted. Processed goods are counted as sold in their harvest season. Honey isn't counted: a Bee house doesn't use up the flowers.</p>
+      <table class="data narrow"><thead><tr><th class="left">Machine</th><th>You have</th>${seasons.map((x) => `<th>${cap(x)}</th>`).join('')}<th>Each season</th><th>Year</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+      ${products ? `<p class="hint">Products per year when all is processed: ${products}.</p>` : '<p class="hint">No planted crop is worth more processed.</p>'}</details>`;
   }
 
   const signClass = (n) => (n < 0 ? 'neg' : n > 0 ? 'pos' : '');
@@ -348,6 +407,7 @@
     $('#setReapply').checked = state.settings.reapplyFertilizer;
     $('#setQualitySkill').checked = state.settings.qualitySkill;
     $('#setRefills').value = state.settings.refills;
+    $('#setProcessed').checked = state.settings.processed;
   }
 
   function bindSettings() {
@@ -357,6 +417,7 @@
     on('#setReplant', (t) => { state.settings.replant = t.checked; });
     on('#setReapply', (t) => { state.settings.reapplyFertilizer = t.checked; });
     on('#setQualitySkill', (t) => { state.settings.qualitySkill = t.checked; });
+    on('#setProcessed', (t) => { state.settings.processed = t.checked; });
     on('#setRefills', (t) => { state.settings.refills = clampInt(t.value, 1, 24, 1); t.value = state.settings.refills; });
     $('#farmName').addEventListener('change', (e) => { state.name = e.target.value.trim().slice(0, 60) || 'My farm'; e.target.value = state.name; persist(); });
   }
@@ -476,8 +537,8 @@
     const visits = sfh ? 1 : acts(r) + (filler ? acts(filler.r) : 0);
     const cost = r.cost + (filler ? filler.r.cost : 0);
     const goal = state.farm.auto.goal;
-    const score = goal === 'labor' ? gold / visits : goal === 'roi' ? gold / Math.max(1, cost) : gold / r.seasons.length;
-    return { crop, r, filler, gold, visits, score, span: span && r.seasons.length > 1 };
+    const scoreOf = (g) => (goal === 'labor' ? g / visits : goal === 'roi' ? g / Math.max(1, cost) : g / r.seasons.length);
+    return { crop, r, filler, gold, visits, score: scoreOf(gold), scoreOf, span: span && r.seasons.length > 1 };
   }
 
   // A single-harvest crop is grown across into the next season only when it is needed (it can't mature in
@@ -601,6 +662,13 @@
     const candsBy = {};
     const seq = planOrder();
     for (const season of seq) candsBy[season] = candidates({ tiles: 1, sfh: a.sfh }, season, a.fertilizer, mins);
+    // Sell processed: machine time left per season, used up by each pick as it is taken, so later
+    // sprinklers see the stations fill up and turn to crops that do better raw.
+    const capBy = Object.fromEntries(D.SEASONS.map((s) => [s, stationCap()]));
+    const procGain = (x, tiles, use) => x.r.seasons.reduce((t, s2) => {
+      const cap = use ? capBy[s2] : Object.assign({}, capBy[s2]);
+      return t + allocate(pickEntries(x, s2, tiles), cap).gains.reduce((u, g) => u + g, 0);
+    }, 0);
     // Sprinklers a crop needs in a season when nothing of it is growing yet.
     const needOf = (c, s, tiles) => {
       let k = cover ? 1 : 0;
@@ -610,6 +678,7 @@
     };
     const settle = (season) => {
       let cost = 0, rev = 0, v = 0;
+      const entries = [];
       for (const sp of sps) {
         const b = busy.get(sp.id);
         if (!b || (b.start !== season && !b.seasons.includes(season))) continue;
@@ -617,6 +686,12 @@
         cost += m.cost * sp.tiles;
         rev += m.rev * sp.tiles;
         v += m.v * sp.tiles;
+        if (procOn()) entries.push(...pickEntries(b.pick, season, sp.tiles));
+      }
+      if (entries.length && rev > 0) {
+        const gain = allocate(entries, stationCap()).gains.reduce((t, g) => t + g, 0);
+        v *= ((rev + gain) / rev) ** 2;
+        rev += gain;
       }
       const safe = safeRev(rev, v);
       ledger[season] = { cost, rev, safe };
@@ -678,7 +753,12 @@
 
       const estTiles = mode === 'even' ? free.reduce((t, sp) => t + sp.tiles, 0) / free.length : free[0].tiles;
       const picks = [];
-      const take = (x) => { picks.push({ p: x, prio: picks.length }); addYield(x, estTiles); commit(x.r.seasons.slice(1), x.crop.id); };
+      const take = (x) => {
+        picks.push({ p: x, prio: picks.length });
+        addYield(x, estTiles);
+        commit(x.r.seasons.slice(1), x.crop.id);
+        if (procOn()) procGain(x, estTiles, true);
+      };
 
       let must = cover ? cands.filter((x) => !growing.has(x.crop.id)) : [];
       if (must.length > free.length) {
@@ -698,7 +778,18 @@
       }
       const nReq = picks.length;
       while (picks.length < free.length) {
-        take(!cover && !wantMin ? cands[0] : cands.find(fits) || cands.find((c) => c.r.seasons.length === 1) || cands[0]);
+        const plain = !cover && !wantMin;
+        let x = plain ? cands[0] : cands.find(fits) || cands.find((c) => c.r.seasons.length === 1) || cands[0];
+        if (procOn()) {
+          // Best crop counting what the stations can still process of it this pick.
+          const pool = plain ? cands : cands.filter(fits);
+          let best = -Infinity;
+          for (const c of pool.length ? pool : [x]) {
+            const sc = c.scoreOf(c.gold + procGain(c, estTiles, false));
+            if (sc > best) { best = sc; x = c; }
+          }
+        }
+        take(x);
       }
 
       // Gold too short for every fill sprinkler: the most safe profit for the gold instead of the layout
@@ -824,7 +915,7 @@
   function yearlyStartCost() {
     const st = state.farm.start;
     const sps = state.farm.sprinklers;
-    const key = JSON.stringify([state.settings, state.fertilizers, state.farm.auto, st.season, sps.map((sp) => [sp.tiles, sp.sfh])]);
+    const key = JSON.stringify([state.settings, state.fertilizers, state.farm.auto, state.farm.stations, st.season, sps.map((sp) => [sp.tiles, sp.sfh])]);
     if (cadenceCache.key !== key) {
       const copies = sps.map((sp) => Object.assign({}, sp, { seasons: Object.fromEntries(D.SEASONS.map((s) => [s, Object.assign({}, sp.seasons[s])])) }));
       const mode = st.mode;
@@ -914,7 +1005,6 @@
       profit: part.profit * sp.tiles + (filler ? filler.r.profit : 0),
       cost: part.cost * sp.tiles + (filler ? filler.r.cost : 0),
       rev: part.revenue * sp.tiles + (filler ? filler.r.revenue : 0),
-      procRev: (part.harvests * r.procPricePerItem + (filler ? filler.r.harvestDays.length * filler.r.procPricePerItem : 0)) * sp.tiles,
       revVar: (part.revVar + (filler ? filler.r.harvestDays.length * filler.r.priceVar : 0)) * sp.tiles,
     };
   }
@@ -1185,6 +1275,30 @@
     const all = sps.map((sp) => ({ sp, rows: computeSprinkler(sp) }));
     // Sales are counted with the farm's safety margin for random quality (see safeRev), so every profit
     // shown is safe sales minus costs. The margin is per season over the whole farm.
+    // Processing: procAll = everything into its best product (unlimited machines, for the stations
+    // table and the "all processed" figure); with Sell processed, your stations' share is added to sales.
+    const rawRev = Object.fromEntries(D.SEASONS.map((s) => [s, 0]));
+    const procAll = {};
+    for (const s of D.SEASONS) {
+      const entries = [];
+      for (const { sp, rows } of all) {
+        for (const row of rows) {
+          if (row.season !== s || (row.kind !== 'start' && row.kind !== 'cont')) continue;
+          rawRev[s] += row.rev || 0;
+          for (const e of pickEntries(row, s, sp.tiles)) entries.push(Object.assign(e, { row }));
+        }
+      }
+      procAll[s] = allocate(entries, unlimitedCap());
+      procAll[s].gain = procAll[s].gains.reduce((t, g) => t + g, 0);
+      if (!procOn()) continue;
+      const mine = allocate(entries, stationCap()).gains;
+      const rowGain = new Map();
+      entries.forEach((e, i) => { if (mine[i]) rowGain.set(e.row, (rowGain.get(e.row) || 0) + mine[i]); });
+      for (const [row, g] of rowGain) {
+        if (row.rev > 0) row.revVar *= ((row.rev + g) / row.rev) ** 2;
+        row.rev += g;
+      }
+    }
     const avgRev = Object.fromEntries(D.SEASONS.map((s) => [s, 0]));
     const revVar = Object.fromEntries(D.SEASONS.map((s) => [s, 0]));
     for (const { rows } of all) for (const row of rows) { avgRev[row.season] += row.rev || 0; revVar[row.season] += row.revVar || 0; }
@@ -1259,9 +1373,10 @@
     const first = freshStart() ? state.farm.start.season : 'spring';
     const cells = (m, fmt) => shown.map((s) => fmt(s, m[s])).join('');
     const safeSales = Object.fromEntries(D.SEASONS.map((s) => [s, avgRev[s] * safeFactor[s]]));
-    const procSales = Object.fromEntries(D.SEASONS.map((s) => [s, 0]));
-    for (const { rows } of all) for (const row of rows) procSales[row.season] += (row.procRev || 0) * safeFactor[row.season];
-    const procCell = (v, raw) => (v > raw + 0.5 ? `<div class="hint proc-sales" title="If every crop with a better artisan product is processed (see Processing stations needed below)">processed ${money(v)}</div>` : '');
+    const rawSales = Object.fromEntries(D.SEASONS.map((s) => [s, rawRev[s] * safeFactor[s]]));
+    const allSales = Object.fromEntries(D.SEASONS.map((s) => [s, (rawRev[s] + procAll[s].gain) * safeFactor[s]]));
+    const procCell = (v, raw, allP) => (procOn() && v > raw + 0.5 ? `<div class="hint proc-sales" title="Selling everything raw">raw ${money(raw)}</div>` : '')
+      + (allP > v + 0.5 ? `<div class="hint proc-sales" title="If every crop with a better artisan product is processed into it (unlimited machines; see Processing stations below)">all processed ${money(allP)}</div>` : '');
     const fund = fundRows(totals, spend, shown, first, minSetup);
     const cut = shown.filter((s) => avgRev[s] > 0).map((s) => `${cap(s)} ${Math.round((1 - safeFactor[s]) * 100)}%`);
     $('#farmSummary').innerHTML = sps.length
@@ -1272,10 +1387,10 @@
           <tr><th class="left" title="Seeds and fertilizer bought on the first day of the season. With an SFH that is everything loaded into its slots for the crop, including the finisher">Setup on first day</th>${cells(setup, (s, v) => `<td>${money(v)}<div class="hint">day ${firstDay(s)}</div></td>`)}<td>${money(yearOf(setup))}</td></tr>
           <tr><th class="left" title="Only the seeds and fertilizer for the first planting on every sprinkler. Load the SFH with just that, then top it up before the next replant or finisher">Minimum on first day</th>${cells(minSetup, (s, v) => `<td>${money(v)}${nextBuy[s] ? `<div class="hint">rest by day ${nextBuy[s]}</div>` : ''}</td>`)}<td>${money(yearOf(minSetup))}</td></tr>
           <tr><th class="left" title="All seeds and fertilizer used during the season (main crop replants and finishers included)">Total cost</th>${cells(spend, (s, v) => `<td>${money(v)}</td>`)}<td><strong>${money(yearOf(spend))}</strong></td></tr>
-          <tr class="sales"><th class="left" title="Expected sales of everything harvested, lowered for random quality: the 95% low end of their spread, and at most 95% of the average">Sales (safe estimate)</th>${cells(safeSales, (s, v) => `<td>${money(v)}${procCell(procSales[s], v)}</td>`)}<td>${money(yearOf(safeSales))}${procCell(yearOf(procSales), yearOf(safeSales))}</td></tr>
+          <tr class="sales"><th class="left" title="Expected sales of everything harvested, lowered for random quality: the 95% low end of their spread, and at most 95% of the average">Sales (safe estimate)</th>${cells(safeSales, (s, v) => `<td>${money(v)}${procCell(v, rawSales[s], allSales[s])}</td>`)}<td>${money(yearOf(safeSales))}${procCell(yearOf(safeSales), yearOf(rawSales), yearOf(allSales))}</td></tr>
           <tr><th class="left" title="Safe sales minus total cost">Profit</th>${cells(totals, (s, v) => `<td class="${signClass(v)}">${money(v)}</td>`)}<td class="${signClass(year)}"><strong>${money(year)}</strong></td></tr>
           ${fund.rows}
-        </tbody></table>${cut.length ? `<p class="hint sales-note">Sales and profits are counted below the average expected sales, to allow for random crop quality (95% chance of doing at least this well): ${cut.join(', ')}.</p>` : ''}${fund.notes}${produceTable(all)}${stationsTable(all)}`
+        </tbody></table>${cut.length ? `<p class="hint sales-note">Sales and profits are counted below the average expected sales, to allow for random crop quality (95% chance of doing at least this well): ${cut.join(', ')}.</p>` : ''}${fund.notes}${produceTable(all)}${stationsTable(procAll)}`
       : '';
     $('#farmGuide').innerHTML = renderGuide(all);
     $('#farmShop').innerHTML = renderShop(all);
@@ -1613,7 +1728,14 @@ $('#autoCarry').addEventListener('change', () => {
   if (never) msgs.push(`Can't reach with your seed upgrade and fertilizer (no chance of that quality, or no harvest when started that season): ${never}.`);
   setStatus(msgs.length ? `Plan built. ${msgs.join(' ')}` : `Plan built for ${sps.length} sprinklers`, !!msgs.length);
     });
-    $('#farmSummary').addEventListener('toggle', (e) => {
+    $('#farmSummary').addEventListener('change', (e) => {
+      const m = e.target.dataset.station;
+      if (!m) return;
+      state.farm.stations[m] = clampInt(e.target.value, 0, 100000, 0);
+      persist();
+      renderFarm();
+    });
+    $('#farmSummary').addEventListener('toggle', (e) => {
       if (e.target.matches('details.produce')) produceOpen = e.target.open;
       if (e.target.matches('details.stations')) stationsOpen = e.target.open;
     }, true);
