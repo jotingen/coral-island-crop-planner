@@ -59,7 +59,7 @@
 
   // goal: layout mode (see GOALS). min: per crop per season expected items of each quality for the 'minYield' mode.
   function defaultAuto() {
-    return { sfh: true, fertilizer: 'none', goal: 'profit', coverAll: true, selfFund: false, carry: false, min: { basic: 0, bronze: 0, silver: 0, gold: 0, osmium: 0 } };
+    return { sfh: true, fertilizer: 'none', goal: 'profit', coverAll: true, fillFrom: 'corner', selfFund: false, carry: false, min: { basic: 0, bronze: 0, silver: 0, gold: 0, osmium: 0 } };
   }
 
   const GOALS = ['profit', 'labor', 'roi', 'minYield', 'even'];
@@ -182,6 +182,7 @@
     if (typeof ra.carry === 'boolean') s.farm.auto.carry = ra.carry;
     if (ra.fertilizer === 'best' || D.FERTILIZERS.some((f) => f.id === ra.fertilizer)) s.farm.auto.fertilizer = ra.fertilizer;
     if (GOALS.includes(ra.goal)) s.farm.auto.goal = ra.goal;
+    if (FILL_FROM.includes(ra.fillFrom)) s.farm.auto.fillFrom = ra.fillFrom;
     for (const k of MIN_KEYS) s.farm.auto.min[k] = clampInt((ra.min || {})[k], 0, 100000, 0);
     if (MAP_VIEWS.includes(rfarm.view)) s.farm.view = rfarm.view;
     const rst = rfarm.start || {};
@@ -491,8 +492,8 @@
   }
 
   // Fills crops into the grid, one season at a time. Picks are made first, then sorted weakest first
-  // onto the free sprinklers (smallest first, then from the far corner backwards), so the best crop
-  // forms one block from A1.
+  // onto the free sprinklers (smallest first, then from the farthest backwards, see fillOrder), so the
+  // best crop forms one block around the fill point.
   // - Grow every crop: each crop not already growing gets one sprinkler.
   // - Most gold with minimum yields: each crop gets sprinklers until its expected produce this season
   //   (including crops carried over) reaches the minimums.
@@ -500,8 +501,8 @@
   // - Otherwise the rest get the best crop. Multi-season crops block later seasons, so when crops are
   //   required, the fill crop is the best one whose carry-over still leaves room for later seasons.
   // Gold: each season has a budget for its supplies: fund.gold for the first one. Picks are paid in
-  // priority order (must-grow crops and minimums first, the A1 block next); one that can't be paid for
-  // gets the best affordable crop or stays empty. fund.payNext: the next season's budget is this season's
+  // priority order (must-grow crops and minimums first, the fill block next); one that can't be paid for
+  // gets the best affordable crop or stays empty, and empty ones are moved farthest from the fill point. fund.payNext: the next season's budget is this season's
   // profit with safe sales (fund.carry: plus what is left of this season's budget, except the first
   // season's unless fund.keepFirst). A season that grows nothing at your rank doesn't limit the next one
   // unless savings are carried. fund.tailCost: what the last season pays for instead of the first.
@@ -509,6 +510,24 @@
   // minimum is not reached (never = no sprinkler count can reach it, e.g. no osmium odds),
   // ledger ({ cost, rev, safe } gold) and poor ({ empty, changed, missing }) for changes made to fit the
   // gold; end: gold left after paying for the season after the last (below 0: short).
+  // Sprinklers from nearest to farthest from the point auto-plan fills from (in each group: its top-left
+  // corner, top center, center or bottom center), so the best crops end up there and empty ones farthest away.
+  const FILL_FROM = ['corner', 'top', 'center', 'bottom'];
+  function fillOrder(sps) {
+    const from = state.farm.auto.fillFrom;
+    const groups = new Map(state.farm.groups.map((g, i) => [g.id, { g, i }]));
+    const dist = (sp) => {
+      const G = groups.get(sp.g);
+      if (!G || from === 'corner') return 0;
+      const dx = sp.x - (G.g.cols - 1) / 2;
+      const dy = from === 'top' ? sp.y + 1 : from === 'bottom' ? G.g.rows - sp.y : sp.y - (G.g.rows - 1) / 2;
+      return Math.hypot(dx, dy);
+    };
+    const idx = new Map(sps.map((sp, i) => [sp.id, i]));
+    const ranked = sps.slice().sort((p, q) => dist(p) - dist(q) || idx.get(p.id) - idx.get(q.id));
+    return new Map(ranked.map((sp, i) => [sp.id, i]));
+  }
+
   function autoPlan(sps = state.farm.sprinklers, fund = {}) {
     let gold = fund.gold == null ? Infinity : fund.gold;
     const ledger = {};
@@ -519,7 +538,7 @@
     const wantMin = mins.some(Boolean);
     const cover = a.coverAll || mode === 'even';
     for (const sp of sps) for (const s of D.SEASONS) Object.assign(sp.seasons[s], { cropId: '', fillerId: '', span: false });
-    const order = new Map(sps.map((sp, i) => [sp.id, i]));
+    const order = fillOrder(sps);
     const avgTiles = sps.reduce((t, sp) => t + sp.tiles, 0) / Math.max(1, sps.length);
     const busy = new Map(); // sprinkler id -> { seasons, cropId, pick } for carried crops
     const skipped = {};
@@ -638,6 +657,12 @@
             c = alt ? costOf(alt, sl.sp) : 0;
           }
           left -= c;
+        }
+        // Same-size sprinklers can swap picks at the same cost: keep the empty ones farthest away.
+        for (const t of new Set(slots.map((sl) => sl.sp.tiles))) {
+          const same = slots.filter((sl) => sl.sp.tiles === t);
+          const ps = same.map((sl) => sl.p).sort((x, y) => (x ? x.score : -Infinity) - (y ? y.score : -Infinity));
+          same.forEach((sl, k) => { sl.p = ps[k]; });
         }
         const grown = new Set([...growing].concat(slots.filter((sl) => sl.p).map((sl) => sl.p.crop.id)));
         poor[season].missing = [...new Set(must.filter((x) => !grown.has(x.crop.id)).map((x) => x.crop.name))];
@@ -1319,6 +1344,7 @@
     $('#autoCover').checked = a.coverAll;
     $('#autoFert').value = a.fertilizer;
     $('#autoGoal').value = a.goal;
+    $('#autoFillFrom').value = a.fillFrom;
     $('#minYieldOpts').hidden = a.goal !== 'minYield';
     for (const k of MIN_KEYS) $(`#minYieldOpts [data-min="${k}"]`).value = a.min[k];
     const st = state.farm.start;
@@ -1403,6 +1429,7 @@ $('#autoFert').addEventListener('change', () => {
   changed();
 });
 $('#autoGoal').addEventListener('change', () => { farm().auto.goal = $('#autoGoal').value; changed(); });
+$('#autoFillFrom').addEventListener('change', () => { farm().auto.fillFrom = $('#autoFillFrom').value; changed(); });
 $('#minYieldOpts').addEventListener('change', (e) => {
   const k = e.target.dataset.min;
   if (!k) return;

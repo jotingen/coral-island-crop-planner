@@ -287,6 +287,15 @@
       const firstCost = amount(costRow().querySelectorAll('td')[0].textContent);
       check('low starting gold limits the start season', firstCost > 0 && firstCost <= 20000 && !doc.querySelector('.fund-short'),
         $('#status').textContent + costRow().textContent);
+      $('#autoFillFrom').value = 'top'; fire($('#autoFillFrom'), 'change');
+      $('#btnAutoPlan').click();
+      const springOf = () => Object.fromEntries([...doc.querySelectorAll('#farmList .sprinkler')].map((el) => [el.querySelector('.sp-label').textContent,
+        el.querySelector('select[data-sp-field="cropId"][data-season="spring"]').value]));
+      const sp0 = springOf();
+      const emptyAt = Object.keys(sp0).filter((k) => !sp0[k]);
+      const filledAt = Object.keys(sp0).filter((k) => sp0[k]);
+      check('fill from top center leaves far sprinklers empty', sp0.B1 && emptyAt.length && filledAt.every((k) => /^[BC][12]$/.test(k)), JSON.stringify(sp0));
+      $('#autoFillFrom').value = 'corner'; fire($('#autoFillFrom'), 'change');
       check('fresh start checks the yearly cadence', !!doc.querySelector('.fund-cadence'), '');
       $('#startMode').value = 'running'; fire($('#startMode'), 'change');
       $('#btnAutoPlan').click();

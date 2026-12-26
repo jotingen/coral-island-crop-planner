@@ -56,6 +56,13 @@
               <option value="minYield">Most gold with minimum yields</option>
               <option value="even">Even produce of every crop</option>
             </select></label>
+          <label title="Where auto-plan puts the best crops: the sprinklers nearest this spot of each group get filled first, and the farthest ones are left empty when gold runs short. Pick where your farmhouse or path is">Fill nearest to
+            <select id="autoFillFrom">
+              <option value="corner">Top-left (A1)</option>
+              <option value="top">Top center</option>
+              <option value="center">Center</option>
+              <option value="bottom">Bottom center</option>
+            </select></label>
           <label title="Every crop available at your town rank gets at least one sprinkler each season"><input id="autoCover" type="checkbox" checked> Grow every crop each season</label>
           <button id="btnAutoPlan" type="button">Auto-plan crops</button>
         </div>
