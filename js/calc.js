@@ -41,6 +41,14 @@
     return D.QUALITY_TIERS.reduce((sum, tier, i) => sum + (odds[i] / 100) * Math.round(sell * tier.mult + 1e-9), 0);
   }
 
+  // Variance of one item's sale price over the quality odds (quality is rolled per item).
+  function priceVariance(sell, seedUpgrade, fertilizerId, qualitySkill) {
+    const odds = qualityOdds(seedUpgrade, fertilizerId, qualitySkill);
+    const prices = D.QUALITY_TIERS.map((tier) => Math.round(sell * tier.mult + 1e-9));
+    const mean = prices.reduce((t, x, i) => t + (odds[i] / 100) * x, 0);
+    return prices.reduce((t, x, i) => t + (odds[i] / 100) * (x - mean) ** 2, 0);
+  }
+
   // Simulate one planting. Day numbers are relative: day 1 is day 1 of the planting season,
   // day 29 is day 1 of the next season, and so on.
   function simulate(crop, opts) {
@@ -57,7 +65,7 @@
       plantable: seasons.length > 0 && day >= 1 && day <= D.SEASON_DAYS,
       growth: crop.growth, regrow: crop.regrow, lastDay: 0, daysUsed: 0,
       plantDays: [], harvestDays: [], harvests: [], seedsBought: 0, fertilizerUsed: 0,
-      pricePerItem: 0, perTile: { revenue: 0, cost: 0, profit: 0 }, revenue: 0, cost: 0, profit: 0, profitPerDay: 0,
+      pricePerItem: 0, priceVar: 0, perTile: { revenue: 0, cost: 0, profit: 0 }, revenue: 0, cost: 0, profit: 0, profitPerDay: 0,
     };
     if (!result.plantable) return result;
 
@@ -87,6 +95,7 @@
     const qFert = fert.kind === 'quality' ? fert.id : 'none';
     result.qualityOdds = qualityOdds(seedUpgrade, qFert, opts.qualitySkill);
     result.pricePerItem = expectedPrice(crop.sell, seedUpgrade, qFert, opts.qualitySkill);
+    result.priceVar = priceVariance(crop.sell, seedUpgrade, qFert, opts.qualitySkill);
     const revenue = result.harvestDays.length * result.pricePerItem;
     const cost = result.seedsBought * crop.seed + result.fertilizerUsed * fert.cost;
     result.perTile = { revenue, cost, profit: revenue - cost };
@@ -103,12 +112,13 @@
   }
 
   // Per-tile revenue/cost/profit of a result split by the season each harvest or planting falls in.
+  // revVar: variance of that revenue from random quality.
   function seasonBreakdown(result) {
     const out = {};
-    for (const s of result.seasons) out[s] = { harvests: 0, plantings: 0, revenue: 0, cost: 0, profit: 0 };
+    for (const s of result.seasons) out[s] = { harvests: 0, plantings: 0, revenue: 0, revVar: 0, cost: 0, profit: 0 };
     if (!result.plantable) return out;
     const fertCost = result.fertilizer.cost || 0;
-    result.harvests.forEach((h) => { out[h.season].harvests++; out[h.season].revenue += result.pricePerItem; });
+    result.harvests.forEach((h) => { out[h.season].harvests++; out[h.season].revenue += result.pricePerItem; out[h.season].revVar += result.priceVar; });
     result.plantDays.forEach((d, i) => {
       const s = toSeasonDay(result.seasons, d).season;
       out[s].plantings++;
@@ -140,7 +150,7 @@
       .sort((a, b) => b.r.profit - a.r.profit);
   }
 
-  const CALC = { rankAllows, lifeSeasons, qualityOdds, expectedPrice, simulate, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
+  const CALC = { rankAllows, lifeSeasons, qualityOdds, expectedPrice, priceVariance, simulate, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else root.CICalc = CALC;

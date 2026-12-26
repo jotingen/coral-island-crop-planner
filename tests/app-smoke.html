@@ -264,9 +264,9 @@
       setMin('osmium', 5); $('#btnAutoPlan').click();
       check('unreachable osmium reported', /Can't reach.*osmium/.test($('#status').textContent), $('#status').textContent);
       $('#autoFert').value = 'fert3'; fire($('#autoFert'), 'change');
-      setMin('osmium', 100); $('#btnAutoPlan').click();
+      setMin('osmium', 80); $('#btnAutoPlan').click();
       const prod = produceOf();
-      check('min yield mode meets osmium minimum', /Plan built for 16/.test($('#status').textContent) && Object.values(prod).every((c) => c.every((x) => !x.low)) && prod.Daisy[0].v[5] >= 100, $('#status').textContent + JSON.stringify(prod.Daisy));
+      check('min yield mode meets osmium minimum with safety margin', /Plan built for 16/.test($('#status').textContent) && Object.values(prod).every((c) => c.every((x) => !x.low)) && prod.Daisy[0].v[5] >= 88, $('#status').textContent + JSON.stringify(prod.Daisy));
       setMin('osmium', 2000); $('#btnAutoPlan').click();
       check('min yield shortfall gives sprinkler count', /you need at least \d+ sprinklers of \d+ tiles/.test($('#status').textContent) && /Below the minimum/.test($('#status').textContent), $('#status').textContent);
       setMin('osmium', 0); setMin('silver', 200); $('#btnAutoPlan').click();
@@ -274,6 +274,24 @@
       check('min yield mode meets silver minimum', /Plan built for 16/.test($('#status').textContent) && Object.values(prodS).every((c) => c.every((x) => !x.low)) && prodS.Daisy[0].v[3] >= 200, $('#status').textContent + JSON.stringify(prodS));
       check('five quality minimums saved', Object.keys(JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.auto.min).join() === 'basic,bronze,silver,gold,osmium', '');
       setMin('silver', 0); setMode('profit'); $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
+
+      const fundText = (cls) => [...doc.querySelectorAll(`tr.${cls} td`)].map((td) => td.textContent.trim());
+      $('#startMode').value = 'fresh'; fire($('#startMode'), 'change');
+      $('#startSeason').value = 'spring'; fire($('#startSeason'), 'change');
+      $('#startDay').value = 1; fire($('#startDay'), 'change');
+      $('#startGold').value = 500; fire($('#startGold'), 'change');
+      $('#autoSelfFund').checked = true; fire($('#autoSelfFund'), 'change');
+      $('#btnAutoPlan').click();
+      check('low starting gold limits the plan', /Not enough gold/.test($('#status').textContent) && doc.querySelector('tr.fund-before')
+        && !doc.querySelector('tr.fund-left td.neg') && /^500\D/.test(fundText('fund-before')[0] + ' '), $('#status').textContent + fundText('fund-left'));
+      check('fresh start notes the yearly cadence', !!doc.querySelector('.fund-cadence'), '');
+      $('#startMode').value = 'running'; fire($('#startMode'), 'change');
+      $('#btnAutoPlan').click();
+      check('running self-funded: the year pays for next Spring', !doc.querySelector('tr.fund-left td.neg') && /pays for the next Spring/.test(doc.querySelector('.fund-cadence')?.textContent || '')
+        && fundText('fund-left').some((t) => /^0\D/.test(t + ' ')) && !/Not enough gold/.test($('#status').textContent), $('#status').textContent + fundText('fund-left'));
+      $('#autoSelfFund').checked = false; fire($('#autoSelfFund'), 'change');
+      check('no gold rows without limits', !doc.querySelector('tr.fund-before'), '');
+      $('#startGold').value = 0; fire($('#startGold'), 'change');
 
       const qBox = $('#setQualitySkill');
       $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');

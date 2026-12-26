@@ -73,7 +73,9 @@
           <span id="startWhen">
             <label>Season <select id="startSeason"></select></label>
             <label title="First planting day. An Auto SFH plants and waters as soon as you load seeds into it, so this is the day you load it. Load it before bed, because unfinished planting is not completed overnight. If the rebuild takes the whole day, pick the next day">First planting day <input id="startDay" type="number" min="1" max="28"></label>
+            <label title="Gold you have for seeds and fertilizer at the start. Auto-plan keeps the start season within it. 0 = no limit">Starting gold <input id="startGold" type="number" min="0" step="100"></label>
           </span>
+          <label title="Supplies for each season are bought in bulk at its start with the gold on hand: what is left plus the last season's sales (counted with a safety margin for random quality). Auto-plan never lets it go below zero. Running for years: Winter's sales pay for Spring"><input id="autoSelfFund" type="checkbox"> Each season pays for the next</label>
         </div>
         <p class="hint">Each group is a rectangle of one sprinkler type. Sprinklers are named by position: column letter + row number (B3 = 2nd column, 3rd row);
           with several groups the group number comes first (2-B3). SFH and fertilizer apply to every sprinkler; change single sprinklers in the details below.

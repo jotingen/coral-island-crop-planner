@@ -177,3 +177,4 @@ details.guide > summary { cursor: pointer; font-weight: 700; margin-bottom: 8px;
 .group-label { min-width: 64px; }
 .map-group + .map-group { margin-top: 14px; }
 .m-group { margin: 6px 0 4px; font-size: 14px; }
+td.thin { color: #c77700; }

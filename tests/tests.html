@@ -75,6 +75,8 @@
         check('Quality Crop skill moves 10% of each tier up one', Math.abs(o.reduce((x, y) => x + y, 0) - 100) < 1e-9 && Math.abs(o[0] - b[0] * 0.9) < 1e-9 && Math.abs(o[4] - (b[4] + b[3] * 0.1)) < 1e-9, o.join());
         check('Quality Crop skill raises price', C.expectedPrice(100, 'bronze', 'fert2', true) > C.expectedPrice(100, 'bronze', 'fert2'), ''); }
       check('quality odds sum to 100', Object.values(D.QUALITY_ODDS).every((s) => Object.values(s).every((o) => Math.abs(o.reduce((a, b) => a + b) - 100) < 1e-9)), '');
+      { const m = C.expectedPrice(100, 'basic', 'none'); const v = 0.95 * (100 - m) ** 2 + 0.03 * (115 - m) ** 2 + 0.02 * (130 - m) ** 2;
+        check('price variance over quality odds', Math.abs(C.priceVariance(100, 'basic', 'none') - v) < 1e-9, `got ${C.priceVariance(100, 'basic', 'none')}`); }
       check('price rounding (50 x 1.15 = 58)', Math.abs(C.expectedPrice(50, 'gold', 'none') - (0.10 * 58 + 0.20 * 65 + 0.55 * 75 + 0.15 * 100)) < 1e-9, `got ${C.expectedPrice(50, 'gold', 'none')}`);
 
 

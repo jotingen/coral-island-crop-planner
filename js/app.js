@@ -59,19 +59,26 @@
 
   // goal: layout mode (see GOALS). min: per crop per season expected items of each quality for the 'minYield' mode.
   function defaultAuto() {
-    return { sfh: true, fertilizer: 'none', goal: 'profit', coverAll: true, min: { basic: 0, bronze: 0, silver: 0, gold: 0, osmium: 0 } };
+    return { sfh: true, fertilizer: 'none', goal: 'profit', coverAll: true, selfFund: false, min: { basic: 0, bronze: 0, silver: 0, gold: 0, osmium: 0 } };
   }
 
   const GOALS = ['profit', 'labor', 'roi', 'minYield', 'even'];
   // Quality tiers, in produce() order after the item total.
   const MIN_KEYS = ['basic', 'bronze', 'silver', 'gold', 'osmium'];
   const MIN_LABEL = { basic: 'basic', bronze: 'bronze', silver: 'silver', gold: 'gold', osmium: 'osmium' };
+  // Safety margin for random quality (rolled per item). Planned yields aim for a 95% chance of
+  // reaching each minimum (count variance <= its mean) and at least +10%. Sales are counted at the
+  // 95% low end of their spread and at most 95% of the average.
+  const SAFE_Z = 1.645;
+  const safeMin = (m) => (m > 0 ? Math.ceil(Math.max(m * 1.1, (SAFE_Z / 2 + Math.sqrt((SAFE_Z * SAFE_Z) / 4 + m)) ** 2) - 1e-9) : 0);
+  const safeRev = (rev, v) => Math.max(0, Math.min(rev * 0.95, rev - SAFE_Z * Math.sqrt(v || 0)));
   const minsOf = (a) => [0].concat(MIN_KEYS.map((k) => (a.goal === 'minYield' ? a.min[k] : 0)));
 
   // 'running': the farm has run for years (steady-state year). 'fresh': nothing is in the ground
   // before `season` day `day` (new farm or rebuilt layout), so nothing carries into that season.
+  // gold: gold to spend on the start season's supplies (fresh start only; 0 = no limit).
   function defaultStart() {
-    return { mode: 'running', season: 'spring', day: 1 };
+    return { mode: 'running', season: 'spring', day: 1, gold: 0 };
   }
 
   // computer: Sturdy computer orders arrive within seconds regardless of shop hours.
@@ -171,6 +178,7 @@
     const ra = rfarm.auto || {};
     if (typeof ra.sfh === 'boolean') s.farm.auto.sfh = ra.sfh;
     if (typeof ra.coverAll === 'boolean') s.farm.auto.coverAll = ra.coverAll;
+    if (typeof ra.selfFund === 'boolean') s.farm.auto.selfFund = ra.selfFund;
     if (ra.fertilizer === 'best' || D.FERTILIZERS.some((f) => f.id === ra.fertilizer)) s.farm.auto.fertilizer = ra.fertilizer;
     if (GOALS.includes(ra.goal)) s.farm.auto.goal = ra.goal;
     for (const k of MIN_KEYS) s.farm.auto.min[k] = clampInt((ra.min || {})[k], 0, 100000, 0);
@@ -179,6 +187,7 @@
     if (rst.mode === 'running' || rst.mode === 'fresh') s.farm.start.mode = rst.mode;
     if (D.SEASONS.includes(rst.season)) s.farm.start.season = rst.season;
     s.farm.start.day = clampInt(rst.day, 1, D.SEASON_DAYS, 1);
+    s.farm.start.gold = clampInt(rst.gold, 0, 1e9, 0);
     const rshop = rfarm.shop || {};
     for (const k of ['computer', 'festivalsClosed']) if (typeof rshop[k] === 'boolean') s.farm.shop[k] = rshop[k];
     const okType = (t) => D.SPRINKLERS.some((x) => x.id === t);
@@ -459,6 +468,23 @@
       .sort((a, b) => b.score - a.score);
   }
 
+  // Per-tile gold spent and earned by a pick in one season (its finisher runs in the pick's last season).
+  function pickMoney(p, season) {
+    p.money = p.money || {};
+    if (!p.money[season]) {
+      const b = C.seasonBreakdown(p.r)[season];
+      const m = { cost: b ? b.cost : 0, rev: b ? b.revenue : 0, v: b ? b.revVar : 0 };
+      if (p.filler && p.r.seasons[p.r.seasons.length - 1] === season) {
+        const f = p.filler.r;
+        m.cost += f.cost;
+        m.rev += f.revenue;
+        m.v += f.harvestDays.length * f.priceVar;
+      }
+      p.money[season] = m;
+    }
+    return p.money[season];
+  }
+
   function bestFor(sp, season, fertId) {
     return candidates(sp, season, fertId)[0] || null;
   }
@@ -472,12 +498,21 @@
   // - Even produce: every free sprinkler goes to the crop with the fewest expected items so far.
   // - Otherwise the rest get the best crop. Multi-season crops block later seasons, so when crops are
   //   required, the fill crop is the best one whose carry-over still leaves room for later seasons.
-  // Returns per season: skipped (crops with no sprinkler) and short ({ name, what, never }) when a
-  // minimum is not reached; never = no sprinkler count can reach it (e.g. no osmium odds).
-  function autoPlan(sps = state.farm.sprinklers) {
+  // Gold: each season's supplies are bought in bulk at its start with the gold on hand (fund.gold, then
+  // whatever is left plus that season's sales). Picks are paid in priority order (must-grow crops and
+  // minimums first, the A1 block next); one that can't be paid for gets the best affordable crop or stays
+  // empty. Without fund.selfFund only the first season is limited.
+  // Returns per season: skipped (crops with no sprinkler), short ({ name, what, never }) when a
+  // minimum is not reached (never = no sprinkler count can reach it, e.g. no osmium odds),
+  // ledger ({ before, cost, rev } gold) and poor ({ empty, cheaper, missing }) when gold ran short.
+  function autoPlan(sps = state.farm.sprinklers, fund = {}) {
+    const selfFund = !!fund.selfFund;
+    let gold = fund.gold == null ? Infinity : fund.gold;
+    const ledger = {};
+    const poor = {};
     const a = state.farm.auto;
     const mode = a.goal;
-    const mins = minsOf(a);
+    const mins = minsOf(a).map(safeMin);
     const wantMin = mins.some(Boolean);
     const cover = a.coverAll || mode === 'even';
     for (const sp of sps) for (const s of D.SEASONS) Object.assign(sp.seasons[s], { cropId: '', fillerId: '', span: false });
@@ -496,15 +531,32 @@
       mins.forEach((m, i) => { if (m && per[i]) k = Math.max(k, Math.ceil(m / (per[i] * tiles))); });
       return k;
     };
+    const settle = (season) => {
+      let cost = 0, rev = 0, v = 0;
+      for (const sp of sps) {
+        const b = busy.get(sp.id);
+        if (!b || (b.start !== season && !b.seasons.includes(season))) continue;
+        const m = pickMoney(b.pick, season);
+        cost += m.cost * sp.tiles;
+        rev += m.rev * sp.tiles;
+        v += m.v * sp.tiles;
+      }
+      const safe = safeRev(rev, v);
+      ledger[season] = { before: gold, cost, rev, safe };
+      // An unlimited first season is assumed to have exactly enough gold.
+      gold = !selfFund ? Infinity : Number.isFinite(gold) ? gold - cost + safe : safe;
+    };
     for (const season of seq) {
       skipped[season] = [];
       short[season] = [];
+      poor[season] = { empty: 0, cheaper: 0, missing: [] };
       const carried = sps.filter((sp) => busy.has(sp.id) && busy.get(sp.id).seasons.includes(season));
       const growing = new Set(carried.map((sp) => busy.get(sp.id).cropId));
       const free = sps.filter((sp) => !carried.includes(sp)).sort((p, q) => p.tiles - q.tiles || order.get(q.id) - order.get(p.id));
       const cands = candsBy[season];
       free.forEach((sp) => busy.delete(sp.id));
-      if (!cands.length || !free.length) continue;
+      if (!cands.length || !free.length) { settle(season); continue; }
+      let left = gold - carried.reduce((t, sp) => t + pickMoney(busy.get(sp.id).pick, season).cost * sp.tiles, 0);
 
       const have = new Map(); // crop id -> expected produce this season
       const addYield = (p, tiles) => {
@@ -544,7 +596,7 @@
 
       const estTiles = mode === 'even' ? free.reduce((t, sp) => t + sp.tiles, 0) / free.length : free[0].tiles;
       const picks = [];
-      const take = (x) => { picks.push(x); addYield(x, estTiles); commit(x.r.seasons.slice(1), x.crop.id); };
+      const take = (x) => { picks.push({ p: x, prio: picks.length }); addYield(x, estTiles); commit(x.r.seasons.slice(1), x.crop.id); };
 
       let must = cover ? cands.filter((x) => !growing.has(x.crop.id)) : [];
       if (must.length > free.length) {
@@ -566,17 +618,33 @@
         take(!cover && !wantMin ? cands[0] : cands.find(fits) || cands.find((c) => c.r.seasons.length === 1) || cands[0]);
       }
 
-      picks.sort((x, y) => x.score - y.score);
+      picks.sort((x, y) => x.p.score - y.p.score);
+      const slots = free.map((sp, i) => ({ sp, i, p: picks[i].p, prio: picks[i].prio }));
+      if (Number.isFinite(left)) {
+        const costOf = (x, sp) => pickMoney(x, season).cost * sp.tiles;
+        for (const sl of slots.slice().sort((x, y) => x.prio - y.prio || y.i - x.i)) {
+          let c = costOf(sl.p, sl.sp);
+          if (c > left + 1e-6) {
+            const alt = cands.find((x) => x.r.seasons.length <= sl.p.r.seasons.length && costOf(x, sl.sp) <= left + 1e-6) || null;
+            poor[season][alt ? 'cheaper' : 'empty']++;
+            sl.p = alt;
+            c = alt ? costOf(alt, sl.sp) : 0;
+          }
+          left -= c;
+        }
+        const grown = new Set([...growing].concat(slots.filter((sl) => sl.p).map((sl) => sl.p.crop.id)));
+        poor[season].missing = [...new Set(must.filter((x) => !grown.has(x.crop.id)).map((x) => x.crop.name))];
+      }
       have.clear();
       for (const sp of carried) addYield(busy.get(sp.id).pick, sp.tiles);
-      free.forEach((sp, i) => {
-        const p = picks[i];
+      slots.forEach(({ sp, p }) => {
+        if (!p) return;
         const cfg = sp.seasons[season];
         cfg.cropId = p.crop.id;
         cfg.fertilizer = p.fert;
         cfg.fillerId = p.filler ? p.filler.crop.id : '';
         cfg.span = !!p.span;
-        busy.set(sp.id, { seasons: p.r.seasons.slice(1), cropId: p.crop.id, pick: p });
+        busy.set(sp.id, { start: season, seasons: p.r.seasons.slice(1), cropId: p.crop.id, pick: p });
         addYield(p, sp.tiles);
       });
       if (wantMin) {
@@ -588,8 +656,53 @@
           });
         }
       }
+      settle(season);
     }
-    return { skipped, short };
+    return { skipped, short, ledger, poor, gold };
+  }
+
+  // Auto-plan with the farm's gold limits. Fresh start: the starting gold pays for the start season.
+  // Running for years with self-funding: the year has to pay for itself, so the gold left after Winter
+  // (Winter's sales included) must cover Spring and the year must end with at least what it started
+  // with. A profitable year can always do that from its own minimum starting gold (need); otherwise
+  // this finds the most Spring gold the year still earns back.
+  function yearNeed(ledger, seq) {
+    let g = 0, need = 0;
+    for (const s of seq) { g -= ledger[s].cost; need = Math.max(need, -g); g += ledger[s].safe; }
+    return { need, net: g };
+  }
+  function planFunded(sps = state.farm.sprinklers) {
+    const a = state.farm.auto;
+    const st = state.farm.start;
+    if (freshStart()) return autoPlan(sps, { gold: st.gold > 0 ? st.gold : Infinity, selfFund: a.selfFund });
+    const full = autoPlan(sps);
+    if (!a.selfFund || yearNeed(full.ledger, planOrder()).net >= -1e-6) return full;
+    const run = (g) => autoPlan(sps, { gold: g, selfFund: true });
+    const earns = (res, g) => res.gold >= g - 1e-6;
+    let hi = yearNeed(full.ledger, planOrder()).need;
+    let lo = 0;
+    while (hi - lo > Math.max(50, hi * 0.002)) {
+      const mid = (lo + hi) / 2;
+      if (earns(run(mid), mid)) lo = mid;
+      else hi = mid;
+    }
+    return run(lo);
+  }
+
+  // Gold the yearly (Running for years) plan spends on the fresh start's season, i.e. what the end of
+  // the first year has to cover to carry on with the yearly cadence. Dry run on copies, cached.
+  let cadenceCache = { key: '', cost: 0 };
+  function yearlyStartCost() {
+    const st = state.farm.start;
+    const sps = state.farm.sprinklers;
+    const key = JSON.stringify([state.settings, state.fertilizers, state.farm.auto, st.season, sps.map((sp) => [sp.tiles, sp.sfh])]);
+    if (cadenceCache.key !== key) {
+      const copies = sps.map((sp) => Object.assign({}, sp, { seasons: Object.fromEntries(D.SEASONS.map((s) => [s, Object.assign({}, sp.seasons[s])])) }));
+      const mode = st.mode;
+      st.mode = 'running';
+      try { cadenceCache = { key, cost: planFunded(copies).ledger[st.season].cost }; } finally { st.mode = mode; }
+    }
+    return cadenceCache.cost;
   }
 
   // Fewest sprinklers (of `tiles` tiles each) that let auto-plan grow every crop each season and reach
@@ -671,6 +784,8 @@
       days, fillerDays: filler ? filler.r.harvests.map((h) => h.day) : [],
       profit: part.profit * sp.tiles + (filler ? filler.r.profit : 0),
       cost: part.cost * sp.tiles + (filler ? filler.r.cost : 0),
+      rev: part.revenue * sp.tiles + (filler ? filler.r.revenue : 0),
+      revVar: (part.revVar + (filler ? filler.r.harvestDays.length * filler.r.priceVar : 0)) * sp.tiles,
     };
   }
 
@@ -1004,6 +1119,7 @@
     const shown = seasonsShown();
     const first = freshStart() ? state.farm.start.season : 'spring';
     const cells = (m, fmt) => shown.map((s) => fmt(s, m[s])).join('');
+    const fund = fundRows(spend, sum, shown, first);
     $('#farmSummary').innerHTML = sps.length
       ? `<p class="first-day">${sps.length} sprinklers, ${tiles} tiles. <b>Gold needed on ${cap(first)} day ${firstDay(first)}${freshStart() ? ' (your start)' : ''}: ${money(setup[first])}</b>
           ${minSetup[first] < setup[first] ? `<br>Low on gold? The minimum is <b>${money(minSetup[first])}</b>. That pays for the first planting on every sprinkler; buy the rest${nextBuy[first] ? ` by day ${nextBuy[first]}, when the first replant or finisher is due` : ' later'}.` : ''}</p>
@@ -1013,11 +1129,51 @@
           <tr><th class="left" title="Only the seeds and fertilizer for the first planting on every sprinkler. Load the SFH with just that, then top it up before the next replant or finisher">Minimum on first day</th>${cells(minSetup, (s, v) => `<td>${money(v)}${nextBuy[s] ? `<div class="hint">rest by day ${nextBuy[s]}</div>` : ''}</td>`)}<td>${money(yearOf(minSetup))}</td></tr>
           <tr><th class="left" title="All seeds and fertilizer used during the season (main crop replants and finishers included)">Total cost</th>${cells(spend, (s, v) => `<td>${money(v)}</td>`)}<td><strong>${money(yearOf(spend))}</strong></td></tr>
           <tr><th class="left">Profit</th>${cells(totals, (s, v) => `<td class="${signClass(v)}">${money(v)}</td>`)}<td class="${signClass(year)}"><strong>${money(year)}</strong></td></tr>
-        </tbody></table>${produceTable(all)}`
+          ${fund.rows}
+        </tbody></table>${fund.notes}${produceTable(all)}`
       : '';
     $('#farmGuide').innerHTML = renderGuide(all);
     $('#farmShop').innerHTML = renderShop(all);
     $('#farmMap').innerHTML = renderMap(all);
+  }
+
+  // Gold ledger rows for the cost table when gold is limited (starting gold or self-funding seasons).
+  // Supplies are bought at each season's start; sales count with the safety margin from the next season.
+  function fundRows(spend, sum, shown, first) {
+    const a = state.farm.auto;
+    const st = state.farm.start;
+    const fresh = freshStart();
+    if (!a.selfFund && !(fresh && st.gold > 0)) return { rows: '', notes: '' };
+    const safe = Object.fromEntries(D.SEASONS.map((s) => [s, safeRev(sum(s, 'rev'), sum(s, 'revVar'))]));
+    const before = {};
+    const left = {};
+    const year = yearNeed(Object.fromEntries(D.SEASONS.map((s) => [s, { cost: spend[s], safe: safe[s] }])), shown);
+    let g = fresh ? (st.gold > 0 ? st.gold : spend[first]) : year.need;
+    for (const s of shown) {
+      if (!a.selfFund && s !== first) continue;
+      before[s] = g;
+      left[s] = g - spend[s];
+      g = left[s] + safe[s];
+    }
+    const cell = (m, s, red) => (s in m ? `<td class="${red && m[s] < -0.5 ? 'neg' : ''}">${money(m[s])}</td>` : '<td></td>');
+    const yearEnd = a.selfFund ? `<td>${money(g)}<div class="hint">after ${cap(shown[3])}</div></td>` : '<td></td>';
+    const rows = `<tr class="fund-before"><th class="left" title="Gold on hand on day 1: ${fresh ? 'your starting gold' : 'the least Spring needs, left over from last year'}, then what was left plus the last season's sales">Gold at season start</th>${shown.map((s) => cell(before, s)).join('')}${yearEnd}</tr>
+          <tr class="fund-sales"><th class="left" title="Expected sales with a safety margin for random quality (95% low end, at most 95% of the average). Available from the next season">Sales, safe estimate</th>${shown.map((s) => `<td>${money(safe[s])}</td>`).join('')}<td>${money(D.SEASONS.reduce((t, s) => t + safe[s], 0))}</td></tr>
+          <tr class="fund-left"><th class="left" title="Gold at season start minus the season's total cost. Below zero: you can't buy all of it">Left after buying supplies</th>${shown.map((s) => cell(left, s, true)).join('')}<td></td></tr>`;
+    const notes = [];
+    const short = shown.filter((s) => left[s] < -0.5).map(cap);
+    if (short.length) notes.push(`<p class="hint neg">Not enough gold for ${short.join(', ')}. Click Auto-plan crops to fit the plan to your gold.</p>`);
+    if (fresh && a.selfFund) {
+      const need = yearlyStartCost();
+      notes.push(g + 0.5 >= need
+        ? `<p class="hint fund-cadence">After the first year you'll have about ${money(g)} on ${cap(first)} day 1, enough for the yearly plan (Running for years, ${money(need)}).</p>`
+        : `<p class="hint neg fund-cadence">Starting gold is too low to reach the yearly cadence in the first year: you'll have about ${money(g)} on ${cap(first)} day 1, but the yearly plan (Running for years) needs ${money(need)}. Stay on this gold-limited plan another year, or start with more gold.</p>`);
+    } else if (!fresh) {
+      notes.push(year.net >= -0.5
+        ? `<p class="hint fund-cadence">Needs about ${money(year.need)} on Spring day 1. The year ends with about ${money(g)} after Winter's sales (safe estimate), so it pays for the next Spring.</p>`
+        : `<p class="hint neg fund-cadence">This year's sales (safe estimate) don't cover its supplies: it starts Spring with ${money(year.need)} and ends with ${money(g)}. Click Auto-plan crops to fit the plan to what it earns.</p>`);
+    }
+    return { rows, notes: notes.join('') };
   }
 
   // Expected harvest per crop and season over the whole farm: items, then per quality tier.
@@ -1045,10 +1201,11 @@
       const v = s[season];
       if (!v) return '<td></td>';
       const low = v.some((x, i) => mins[i] && x + 1e-9 < mins[i]);
-      return `<td class="${low ? 'neg' : ''}">${fmt(v[0])} <span class="hint">· ${v.slice(1).map(fmt).join(' · ')}</span></td>`;
+      const thin = !low && v.some((x, i) => mins[i] && x + 1e-9 < safeMin(mins[i]));
+      return `<td class="${low ? 'neg' : thin ? 'thin' : ''}"${thin ? ' title="Meets the minimum on average, but random quality may leave it short"' : ''}>${fmt(v[0])} <span class="hint">· ${v.slice(1).map(fmt).join(' · ')}</span></td>`;
     }).join('')}</tr>`).join('');
     return `<details class="guide produce"${produceOpen ? ' open' : ''}><summary>Expected produce per crop</summary>
-      <p class="hint">Expected items harvested each season, then of those: basic · bronze · silver · gold · osmium. Quality odds come from your seed upgrade, fertilizer and (hand harvest only) the Quality Crop skill.${mins.some(Boolean) ? ' Red: below your minimum.' : ''} Finishers are included.</p>
+      <p class="hint">Expected items harvested each season, then of those: basic · bronze · silver · gold · osmium. Quality odds come from your seed upgrade, fertilizer and (hand harvest only) the Quality Crop skill.${mins.some(Boolean) ? ' Red: below your minimum. Orange: meets it on average but below the safety margin (aim is +10%, more for small counts, for a 95% chance).' : ''} Finishers are included.</p>
       <table class="data narrow"><thead><tr><th class="left">Crop</th>${seasons.map((s) => `<th>${cap(s)}</th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table></details>`;
   }
 
@@ -1151,6 +1308,8 @@
     $('#startSeason').innerHTML = seasonOptions(st.season);
     $('#startDay').value = st.day;
     $('#startWhen').hidden = st.mode !== 'fresh';
+    $('#startGold').value = st.gold;
+    $('#autoSelfFund').checked = a.selfFund;
   }
 
   function applyBest(sp, season) {
@@ -1238,15 +1397,28 @@ const startChanged = () => {
 $('#startMode').addEventListener('change', () => { farm().start.mode = $('#startMode').value; startChanged(); });
 $('#startSeason').addEventListener('change', () => { farm().start.season = $('#startSeason').value; startChanged(); });
 $('#startDay').addEventListener('change', () => { farm().start.day = clampInt($('#startDay').value, 1, D.SEASON_DAYS, 1); startChanged(); });
+$('#startGold').addEventListener('change', () => { farm().start.gold = clampInt($('#startGold').value, 0, 1e9, 0); startChanged(); });
+$('#autoSelfFund').addEventListener('change', () => {
+  farm().auto.selfFund = $('#autoSelfFund').checked;
+  changed();
+  setStatus('Funding changed. Click Auto-plan crops to re-plan for it.');
+});
     $('#btnAutoPlan').addEventListener('click', () => {
   if (planned(farm().sprinklers).length && !confirm('Replace the crops on every sprinkler with a new plan?')) return;
-  const { skipped, short } = autoPlan();
+  const { skipped, short, poor } = planFunded();
   changed();
   const sps = farm().sprinklers;
   const list = (pick) => D.SEASONS.map((s) => [s, pick(s)]).filter(([, v]) => v.length).map(([s, v]) => `${cap(s)}: ${v.join(', ')}`).join('; ');
   const fmt = (xs) => [...new Set(xs.map((x) => `${x.name} (${x.what})`))];
-  const leftOut = list((s) => skipped[s]);
-  const under = list((s) => fmt(short[s].filter((x) => !x.never)));
+  const broke = (s) => poor[s].empty || poor[s].cheaper;
+  const leftOut = list((s) => (broke(s) ? [] : skipped[s]));
+  const under = list((s) => (broke(s) ? [] : fmt(short[s].filter((x) => !x.never))));
+  const gold = list((s) => (broke(s) ? [
+    poor[s].empty && `${poor[s].empty} sprinkler(s) left empty`,
+    poor[s].cheaper && `${poor[s].cheaper} on cheaper crops`,
+    ...[...new Set(skipped[s].concat(poor[s].missing))].map((n) => `no ${n}`),
+    ...fmt(short[s].filter((x) => !x.never)).map((x) => `below minimum ${x}`),
+  ].filter(Boolean) : []));
   const never = list((s) => fmt(short[s].filter((x) => x.never)));
   const msgs = [];
   if (leftOut || under) {
@@ -1257,8 +1429,9 @@ $('#startDay').addEventListener('change', () => { farm().start.day = clampInt($(
     const size = farm().auto.goal === 'minYield' ? ` of ${tiles} tiles` : '';
     msgs.push(`Not enough sprinklers for this in any combination: you need at least ${need == null ? 'more than 4096' : need} sprinklers${size} (you have ${sps.length}).`);
     if (leftOut) msgs.push(`Left out: ${leftOut}.`);
-    if (under) msgs.push(`Below the minimum: ${under}.`);
+    if (under) msgs.push(`Below the minimum (with the safety margin): ${under}.`);
   }
+  if (gold) msgs.push(`Not enough gold: ${gold}.`);
   if (never) msgs.push(`Can't reach with your seed upgrade and fertilizer (no chance of that quality, or no harvest when started that season): ${never}.`);
   setStatus(msgs.length ? `Plan built. ${msgs.join(' ')}` : `Plan built for ${sps.length} sprinklers`, !!msgs.length);
     });
