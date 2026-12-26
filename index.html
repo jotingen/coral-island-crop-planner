@@ -29,7 +29,6 @@
     <label title="Single-harvest crops are replanted on harvest day while they can still mature"><input id="setReplant" type="checkbox"> Replant after harvest</label>
     <label title="Off = one fertilizer per tile lasts through replants"><input id="setReapply" type="checkbox"> Re-apply fertilizer on replant</label>
     <label title="Farming skill Quality Crop: 10% chance to harvest one quality tier higher. It only works when you harvest by hand; Auto SFH harvests don't trigger it"><input id="setQualitySkill" type="checkbox"> Quality Crop skill</label>
-    <label title="Count processing in sales and plan crops for it: your machines (My farm, Processing stations) turn as much of the harvest as they can into its most valuable product per machine-day; the rest is sold raw"><input id="setProcessed" type="checkbox"> Sell processed</label>
     <label title="How many times a day you load each artisan machine, for the processing stations count. A job finishing between loads waits for the next one">Machine loads/day <input id="setRefills" type="number" min="1" max="24" step="1"></label>
   </section>
 
@@ -166,7 +165,7 @@
       </div>
       <p class="hint">Each row is one way to process a crop. Gain compares each step with what went into it; the total compares the last product with selling the crop.
         Products keep the crop's quality. Prices follow the wiki's artisan rules (Mason jar 1.5&times; + 15, Keg juice 2.2&times;, Aging barrel wine/mead 4.5&times;, kimchi 5&times;, Bee house honey 3&times;), rounded to 5.
-        Fixed-price products (flour, beer, tofu, &hellip;) are scaled by the quality multiplier, which is an estimate. Honey comes from a Bee house beside planted flowers, so the flowers aren't used up.</p>
+        Fixed-price products (flour, beer, tofu, &hellip;) are scaled by the quality multiplier, which is an estimate. A Bee house turns one flower into one honey (up to 3 queued), and honey ages into mead.</p>
       <div class="table-wrap">
         <table id="procTable" class="data"><thead></thead><tbody></tbody></table>
       </div>

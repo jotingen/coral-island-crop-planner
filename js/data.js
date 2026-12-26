@@ -122,7 +122,7 @@
   const KIMCHI = { name: '{c} kimchi', machine: 'Aging barrel', mult: 5, hours: 96 };
   const JUICE = { name: '{c} juice', machine: 'Keg', mult: 2.2, hours: 12 };
   const WINE = { name: '{c} wine', machine: 'Aging barrel', mult: 4.5, hours: 96 };
-  const HONEY = { name: '{c} honey', machine: 'Bee house', mult: 3, hours: 48, bee: true, note: 'Bee house next to the planted flowers; the flowers are not used up' };
+  const HONEY = { name: '{c} honey', machine: 'Bee house', mult: 3, hours: 48, note: 'One flower makes one honey; a Bee house queues up to 3' };
   const MEAD = { name: '{c} mead', machine: 'Aging barrel', mult: 4.5, hours: 72 };
   const fixed = (name, machine, price, hours) => ({ name, machine, fixed: price, hours });
   const PROCESS_BY_TYPE = {

@@ -99,6 +99,8 @@
     result.qualityOdds = qualityOdds(seedUpgrade, qFert, opts.qualitySkill);
     result.pricePerItem = expectedPrice(crop.sell, seedUpgrade, qFert, opts.qualitySkill);
     result.priceVar = priceVariance(crop.sell, seedUpgrade, qFert, opts.qualitySkill);
+    // For reference only (processing stations): the crop's most valuable artisan product.
+    result.procPlan = sellPlan(crop.id, 'best');
     const revenue = result.harvestDays.length * result.pricePerItem;
     const cost = result.seedsBought * crop.seed + result.fertilizerUsed * fert.cost;
     result.perTile = { revenue, cost, profit: revenue - cost };
@@ -172,32 +174,30 @@
     });
   }
 
-  // Every way to process a crop (each prefix of each chain) with its price per quality tier:
-  // [{ steps, prices }]. Honey is left out: a Bee house doesn't use up the flowers.
-  const procOpts = {};
-  function procOptions(cropId) {
-    if (procOpts[cropId]) return procOpts[cropId];
-    const byTier = D.QUALITY_TIERS.map((t) => processChains(cropId, t.mult));
-    const out = [];
-    (D.PROCESSING[cropId] || []).forEach((chain, ci) => {
-      if (chain.some((st) => st.bee)) return;
-      chain.forEach((_, k) => out.push({ steps: chain.slice(0, k + 1), prices: byTier.map((chs) => chs[ci].steps[k].price) }));
-    });
-    procOpts[cropId] = out;
-    return out;
-  }
-
-  // How a crop is sold: 'raw', or 'best' (the product worth most summed over all qualities, if it beats
-  // raw). Returns { steps, prices } (prices per quality tier).
+  // How a crop is sold: 'raw', or 'best' (its most valuable product of any processing chain).
+  // The chosen product is the one worth most summed over all qualities, and only if it beats raw.
+  // Returns { steps: [data steps used], prices: [per quality tier] }.
+  const sellPlans = {};
   function sellPlan(cropId, mode) {
+    const key = `${cropId}|${mode}`;
+    if (sellPlans[key]) return sellPlans[key];
     const crop = D.CROPS_BY_ID[cropId];
     let plan = { steps: [], prices: tierPricesOf(crop.sell) };
-    const sum = (ps) => ps.reduce((t, x) => t + x, 0);
-    if (mode === 'best') for (const o of procOptions(cropId)) if (sum(o.prices) > sum(plan.prices)) plan = o;
+    if (mode === 'best') {
+      const byTier = D.QUALITY_TIERS.map((t) => processChains(cropId, t.mult));
+      const sum = (ps) => ps.reduce((t, x) => t + x, 0);
+      (D.PROCESSING[cropId] || []).forEach((chain, ci) => {
+        chain.forEach((_, k) => {
+          const prices = byTier.map((chs) => chs[ci].steps[k].price);
+          if (sum(prices) > sum(plan.prices)) plan = { steps: chain.slice(0, k + 1), prices };
+        });
+      });
+    }
+    sellPlans[key] = plan;
     return plan;
   }
 
-  const CALC = { processChains, procOptions, sellPlan, rankAllows, lifeSeasons, qualityOdds, expectedPrice, priceVariance, simulate, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
+  const CALC = { processChains, sellPlan, rankAllows, lifeSeasons, qualityOdds, expectedPrice, priceVariance, simulate, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else root.CICalc = CALC;

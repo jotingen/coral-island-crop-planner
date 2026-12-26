@@ -50,9 +50,9 @@
       const plan = (id) => C.sellPlan(id, 'best').steps.map((s) => s.name).join('>');
       check('melon best product is wine', plan('melon') === 'Melon juice>Melon wine' && C.sellPlan('melon', 'best').prices[4] === 4615, plan('melon'));
       check('rice best product is aged sake', plan('rice') === 'Sake>Aged sake', plan('rice'));
-      check('flowers sell raw (honey not counted)', plan('daisy') === '' && C.sellPlan('daisy', 'best').prices[0] === 40, plan('daisy'));
-      check('melon options: jam, juice, wine', C.procOptions('melon').map((o) => o.steps.length + ':' + o.prices[0]).join() === '1:365,1:515,2:2320', C.procOptions('melon').map((o) => o.prices[0]).join());
-      check('no honey options for flowers', C.procOptions('daisy').length === 0, '');
+      check('flowers become mead via honey', plan('daisy') === 'Daisy honey>Daisy mead' && C.sellPlan('daisy', 'best').prices[0] === 540, plan('daisy') + ' ' + C.sellPlan('daisy', 'best').prices[0]);
+      const pm = sim('melon', 'summer', 1);
+      check('simulate keeps raw price and notes the best product', Math.abs(pm.pricePerItem - C.expectedPrice(233, 'basic', 'none')) < 1e-9 && pm.procPlan.steps.length === 2, `${pm.pricePerItem}`);
 
       // Multi-season crops keep going into the next season.
       const hp = sim('hot-pepper', 'summer', 1);
