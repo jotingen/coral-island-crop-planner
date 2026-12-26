@@ -48,7 +48,7 @@
       app: APP_ID,
       version: STATE_VERSION,
       name: 'My farm',
-      settings: { rank: 'F', seedUpgrade: 'basic', replant: true, reapplyFertilizer: true, qualitySkill: false },
+      settings: { rank: 'F', seedUpgrade: 'basic', replant: true, reapplyFertilizer: true, qualitySkill: false, refills: 1 },
       compare: { season: 'spring', day: 1, tiles: 1, fertilizer: 'none', showLocked: false, sortKey: 'profitPerDay', sortDir: -1 },
       process: { quality: 'osmium', sort: 'pct', hideSeasons: [], hideCrops: [] },
       fertilizers: defaultFertilizers(),
@@ -159,6 +159,7 @@
     if (D.RANKS.includes(rs.rank)) s.settings.rank = rs.rank;
     if (D.SEED_UPGRADES.some((u) => u.id === rs.seedUpgrade)) s.settings.seedUpgrade = rs.seedUpgrade;
     for (const k of ['replant', 'reapplyFertilizer', 'qualitySkill']) if (typeof rs[k] === 'boolean') s.settings[k] = rs[k];
+    s.settings.refills = clampInt(rs.refills, 1, 24, 1);
 
     const rc = raw.compare || {};
     if (D.SEASONS.includes(rc.season)) s.compare.season = rc.season;
@@ -292,6 +293,49 @@
     D.CROPS.filter((c) => c.seasons.includes(season)).map((c) => [c.id, c.name + (C.rankAllows(c.rank, state.settings.rank) ? '' : ` (rank ${c.rank})`)]),
     sel,
   );
+  // Machines needed to turn the farm's expected harvest into each crop's best product (as in the
+  // processed sales). A machine is loaded `refills` times a day, so each item holds it for its
+  // processing time rounded up to the next load.
+  let stationsOpen = false;
+  function stationsTable(all) {
+    const slot = 24 / state.settings.refills;
+    const seasons = seasonsShown();
+    const need = new Map(); // machine -> season -> machine-days
+    const items = new Map(); // product name -> count over the year
+    const add = (r, season, tiles) => {
+      const n = produce(r, season)[0] * tiles;
+      if (!n) return;
+      for (const st of r.procPlan.steps) {
+        const m = need.get(st.machine) || {};
+        m[season] = (m[season] || 0) + n * Math.ceil(st.hours / slot - 1e-9) * slot / 24;
+        need.set(st.machine, m);
+      }
+      if (r.procPlan.steps.length) {
+        const last = r.procPlan.steps[r.procPlan.steps.length - 1].name.replace('{c}', r.crop.name);
+        items.set(last, (items.get(last) || 0) + n);
+      }
+    };
+    for (const { sp, rows } of all) {
+      for (const row of rows) {
+        if (row.kind !== 'start' && row.kind !== 'cont') continue;
+        add(row.r, row.season, sp.tiles);
+        if (row.filler) add(row.filler.r, row.season, sp.tiles);
+      }
+    }
+    const intro = `<p class="hint">Machines to turn the expected harvest into each crop's best product (the processed sales figure; see the Processing tab), with each machine loaded ${state.settings.refills}? a day (a job waits for the next load; change this in the settings bar). <strong>Each season</strong> keeps up within that season; <strong>Year</strong> clears the whole year's harvest by the end of the year, with stock waiting between seasons. Aging barrels run twice as fast in a shed or cellar, which would halve their count. Processed sales are counted in the harvest season.</p>`;
+    if (!need.size) return `<details class="guide stations"${stationsOpen ? ' open' : ''}><summary>Processing stations needed</summary>${intro}<p class="hint">No planted crop is worth more processed (honey isn't counted: a Bee house doesn't use up the flowers).</p></details>`;
+    const days = D.SEASON_DAYS;
+    const rowsHtml = [...need.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([machine, s]) => {
+      const year = seasons.reduce((t, x) => t + (s[x] || 0), 0);
+      return `<tr><th class="left">${esc(machine)}</th>${seasons.map((x) => `<td>${s[x] ? Math.ceil(s[x] / days - 1e-9) : ''}</td>`).join('')}
+        <td><strong>${Math.max(...seasons.map((x) => Math.ceil((s[x] || 0) / days - 1e-9)))}</strong></td><td>${Math.ceil(year / (days * seasons.length) - 1e-9)}</td></tr>`;
+    }).join('');
+    const products = [...items.entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => `${esc(name)} ${money(n)}`).join(', ');
+    return `<details class="guide stations"${stationsOpen ? ' open' : ''}><summary>Processing stations needed</summary>${intro}
+      <table class="data narrow"><thead><tr><th class="left">Machine</th>${seasons.map((x) => `<th>${cap(x)}</th>`).join('')}<th>Each season</th><th>Year</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+      <p class="hint">Products per year: ${products}.</p></details>`;
+  }
+
   const signClass = (n) => (n < 0 ? 'neg' : n > 0 ? 'pos' : '');
 
   // ---------- Settings ----------
@@ -303,6 +347,7 @@
     $('#setReplant').checked = state.settings.replant;
     $('#setReapply').checked = state.settings.reapplyFertilizer;
     $('#setQualitySkill').checked = state.settings.qualitySkill;
+    $('#setRefills').value = state.settings.refills;
   }
 
   function bindSettings() {
@@ -312,6 +357,7 @@
     on('#setReplant', (t) => { state.settings.replant = t.checked; });
     on('#setReapply', (t) => { state.settings.reapplyFertilizer = t.checked; });
     on('#setQualitySkill', (t) => { state.settings.qualitySkill = t.checked; });
+    on('#setRefills', (t) => { state.settings.refills = clampInt(t.value, 1, 24, 1); t.value = state.settings.refills; });
     $('#farmName').addEventListener('change', (e) => { state.name = e.target.value.trim().slice(0, 60) || 'My farm'; e.target.value = state.name; persist(); });
   }
 
@@ -868,6 +914,7 @@
       profit: part.profit * sp.tiles + (filler ? filler.r.profit : 0),
       cost: part.cost * sp.tiles + (filler ? filler.r.cost : 0),
       rev: part.revenue * sp.tiles + (filler ? filler.r.revenue : 0),
+      procRev: (part.harvests * r.procPricePerItem + (filler ? filler.r.harvestDays.length * filler.r.procPricePerItem : 0)) * sp.tiles,
       revVar: (part.revVar + (filler ? filler.r.harvestDays.length * filler.r.priceVar : 0)) * sp.tiles,
     };
   }
@@ -1212,6 +1259,9 @@
     const first = freshStart() ? state.farm.start.season : 'spring';
     const cells = (m, fmt) => shown.map((s) => fmt(s, m[s])).join('');
     const safeSales = Object.fromEntries(D.SEASONS.map((s) => [s, avgRev[s] * safeFactor[s]]));
+    const procSales = Object.fromEntries(D.SEASONS.map((s) => [s, 0]));
+    for (const { rows } of all) for (const row of rows) procSales[row.season] += (row.procRev || 0) * safeFactor[row.season];
+    const procCell = (v, raw) => (v > raw + 0.5 ? `<div class="hint proc-sales" title="If every crop with a better artisan product is processed (see Processing stations needed below)">processed ${money(v)}</div>` : '');
     const fund = fundRows(totals, spend, shown, first, minSetup);
     const cut = shown.filter((s) => avgRev[s] > 0).map((s) => `${cap(s)} ${Math.round((1 - safeFactor[s]) * 100)}%`);
     $('#farmSummary').innerHTML = sps.length
@@ -1222,10 +1272,10 @@
           <tr><th class="left" title="Seeds and fertilizer bought on the first day of the season. With an SFH that is everything loaded into its slots for the crop, including the finisher">Setup on first day</th>${cells(setup, (s, v) => `<td>${money(v)}<div class="hint">day ${firstDay(s)}</div></td>`)}<td>${money(yearOf(setup))}</td></tr>
           <tr><th class="left" title="Only the seeds and fertilizer for the first planting on every sprinkler. Load the SFH with just that, then top it up before the next replant or finisher">Minimum on first day</th>${cells(minSetup, (s, v) => `<td>${money(v)}${nextBuy[s] ? `<div class="hint">rest by day ${nextBuy[s]}</div>` : ''}</td>`)}<td>${money(yearOf(minSetup))}</td></tr>
           <tr><th class="left" title="All seeds and fertilizer used during the season (main crop replants and finishers included)">Total cost</th>${cells(spend, (s, v) => `<td>${money(v)}</td>`)}<td><strong>${money(yearOf(spend))}</strong></td></tr>
-          <tr class="sales"><th class="left" title="Expected sales of everything harvested, lowered for random quality: the 95% low end of their spread, and at most 95% of the average">Sales (safe estimate)</th>${cells(safeSales, (s, v) => `<td>${money(v)}</td>`)}<td>${money(yearOf(safeSales))}</td></tr>
+          <tr class="sales"><th class="left" title="Expected sales of everything harvested, lowered for random quality: the 95% low end of their spread, and at most 95% of the average">Sales (safe estimate)</th>${cells(safeSales, (s, v) => `<td>${money(v)}${procCell(procSales[s], v)}</td>`)}<td>${money(yearOf(safeSales))}${procCell(yearOf(procSales), yearOf(safeSales))}</td></tr>
           <tr><th class="left" title="Safe sales minus total cost">Profit</th>${cells(totals, (s, v) => `<td class="${signClass(v)}">${money(v)}</td>`)}<td class="${signClass(year)}"><strong>${money(year)}</strong></td></tr>
           ${fund.rows}
-        </tbody></table>${cut.length ? `<p class="hint sales-note">Sales and profits are counted below the average expected sales, to allow for random crop quality (95% chance of doing at least this well): ${cut.join(', ')}.</p>` : ''}${fund.notes}${produceTable(all)}`
+        </tbody></table>${cut.length ? `<p class="hint sales-note">Sales and profits are counted below the average expected sales, to allow for random crop quality (95% chance of doing at least this well): ${cut.join(', ')}.</p>` : ''}${fund.notes}${produceTable(all)}${stationsTable(all)}`
       : '';
     $('#farmGuide').innerHTML = renderGuide(all);
     $('#farmShop').innerHTML = renderShop(all);
@@ -1563,7 +1613,10 @@ $('#autoCarry').addEventListener('change', () => {
   if (never) msgs.push(`Can't reach with your seed upgrade and fertilizer (no chance of that quality, or no harvest when started that season): ${never}.`);
   setStatus(msgs.length ? `Plan built. ${msgs.join(' ')}` : `Plan built for ${sps.length} sprinklers`, !!msgs.length);
     });
-    $('#farmSummary').addEventListener('toggle', (e) => { if (e.target.matches('details.produce')) produceOpen = e.target.open; }, true);
+    $('#farmSummary').addEventListener('toggle', (e) => {
+      if (e.target.matches('details.produce')) produceOpen = e.target.open;
+      if (e.target.matches('details.stations')) stationsOpen = e.target.open;
+    }, true);
     $('#farmGuide').addEventListener('toggle', (e) => { guideOpen = e.target.open; }, true);
     $('#farmShop').addEventListener('toggle', (e) => { if (e.target.matches('details')) shopOpenDetails = e.target.open; }, true);
     $('#farmShop').addEventListener('change', (e) => {

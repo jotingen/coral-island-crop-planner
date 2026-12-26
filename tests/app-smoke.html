@@ -350,6 +350,14 @@
       $('#autoCover').checked = true; fire($('#autoCover'), 'change');
       $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
 
+      check('sales row shows processed figure', /processed [\d,]+/.test(doc.querySelector('#farmSummary tr.sales')?.textContent || ''), doc.querySelector('#farmSummary tr.sales')?.textContent);
+      const stations = () => [...doc.querySelectorAll('#farmSummary details.stations tbody th')].map((th) => th.textContent);
+      check('stations table lists machines', stations().length > 0 && stations().every((m) => ['Keg', 'Aging barrel', 'Mason jar', 'Mill', 'Loom', 'Cheese press'].includes(m)), stations().join());
+      const kegCell = () => +([...doc.querySelectorAll('#farmSummary details.stations tbody tr')].find((tr) => /Aging barrel|Keg|Mason jar/.test(tr.cells[0].textContent))?.querySelector('strong')?.textContent || 0);
+      const before = kegCell();
+      $('#setRefills').value = 4; fire($('#setRefills'), 'change');
+      check('more loads a day never needs more machines', kegCell() <= before && before > 0, `${before} -> ${kegCell()}`);
+      $('#setRefills').value = 1; fire($('#setRefills'), 'change');
       const procCrops = () => [...doc.querySelectorAll('#procTable tbody tr.proc-first td:first-child')].map((td) => td.textContent);
       check('processing defaults to osmium rows', [...doc.querySelectorAll('#procTable tbody tr td:nth-child(2)')].every((td) => td.textContent === 'Osmium') && procCrops().length === w.CIData.CROPS.length, procCrops().length);
       check('processing has two step columns', doc.querySelectorAll('#procTable thead th').length === 10, doc.querySelectorAll('#procTable thead th').length);

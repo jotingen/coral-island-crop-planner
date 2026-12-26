@@ -47,6 +47,13 @@
       check('tomato has no wine', !C.processChains('tomato', 1).some((ch) => ch.steps.length > 1), '');
       check('every crop has a processing option', D.CROPS.every((c) => C.processChains(c.id, 1).length), D.CROPS.filter((c) => !C.processChains(c.id, 1).length).map((c) => c.id).join());
 
+      const plan = (id) => C.sellPlan(id, 'best').steps.map((s) => s.name).join('>');
+      check('melon best product is wine', plan('melon') === 'Melon juice>Melon wine' && C.sellPlan('melon', 'best').prices[4] === 4615, plan('melon'));
+      check('rice best product is aged sake', plan('rice') === 'Sake>Aged sake', plan('rice'));
+      check('flowers sell raw (honey not counted)', plan('daisy') === '' && C.sellPlan('daisy', 'best').prices[0] === 40, plan('daisy'));
+      const pm = sim('melon', 'summer', 1);
+      check('simulate keeps raw price and adds processed price', Math.abs(pm.pricePerItem - C.expectedPrice(233, 'basic', 'none')) < 1e-9 && pm.procPricePerItem > 2000, `${pm.pricePerItem} ${pm.procPricePerItem}`);
+
       // Multi-season crops keep going into the next season.
       const hp = sim('hot-pepper', 'summer', 1);
       check('hot pepper summer spans 2 seasons', hp.lastDay === 56 && hp.seedsBought === 1, JSON.stringify([hp.lastDay, hp.seedsBought]));

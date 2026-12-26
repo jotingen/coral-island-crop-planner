@@ -34,17 +34,20 @@
     return out;
   }
 
-  // Expected sale value of one harvested item, averaged over the quality odds.
+  // Sale price of each quality tier. `sell` is a base price, or an array of per-tier prices.
   // The epsilon keeps float error (50 * 1.15 = 57.4999...) from rounding the wrong way.
+  const tierPricesOf = (sell) => (Array.isArray(sell) ? sell : D.QUALITY_TIERS.map((tier) => Math.round(sell * tier.mult + 1e-9)));
+
+  // Expected sale value of one harvested item, averaged over the quality odds.
   function expectedPrice(sell, seedUpgrade, fertilizerId, qualitySkill) {
     const odds = qualityOdds(seedUpgrade, fertilizerId, qualitySkill);
-    return D.QUALITY_TIERS.reduce((sum, tier, i) => sum + (odds[i] / 100) * Math.round(sell * tier.mult + 1e-9), 0);
+    return tierPricesOf(sell).reduce((sum, p, i) => sum + (odds[i] / 100) * p, 0);
   }
 
   // Variance of one item's sale price over the quality odds (quality is rolled per item).
   function priceVariance(sell, seedUpgrade, fertilizerId, qualitySkill) {
     const odds = qualityOdds(seedUpgrade, fertilizerId, qualitySkill);
-    const prices = D.QUALITY_TIERS.map((tier) => Math.round(sell * tier.mult + 1e-9));
+    const prices = tierPricesOf(sell);
     const mean = prices.reduce((t, x, i) => t + (odds[i] / 100) * x, 0);
     return prices.reduce((t, x, i) => t + (odds[i] / 100) * (x - mean) ** 2, 0);
   }
@@ -96,6 +99,9 @@
     result.qualityOdds = qualityOdds(seedUpgrade, qFert, opts.qualitySkill);
     result.pricePerItem = expectedPrice(crop.sell, seedUpgrade, qFert, opts.qualitySkill);
     result.priceVar = priceVariance(crop.sell, seedUpgrade, qFert, opts.qualitySkill);
+    // For reference only: the expected value of one item turned into its best artisan product.
+    result.procPlan = sellPlan(crop.id, 'best');
+    result.procPricePerItem = expectedPrice(result.procPlan.prices, seedUpgrade, qFert, opts.qualitySkill);
     const revenue = result.harvestDays.length * result.pricePerItem;
     const cost = result.seedsBought * crop.seed + result.fertilizerUsed * fert.cost;
     result.perTile = { revenue, cost, profit: revenue - cost };
@@ -169,7 +175,31 @@
     });
   }
 
-  const CALC = { processChains, rankAllows, lifeSeasons, qualityOdds, expectedPrice, priceVariance, simulate, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
+  // How a crop is sold: 'raw', or 'best' (its most valuable product of any processing chain). Honey is left out: a Bee house doesn't use up the flowers.
+  // The chosen product is the one worth most summed over all qualities, and only if it beats raw.
+  // Returns { steps: [data steps used], prices: [per quality tier] }.
+  const sellPlans = {};
+  function sellPlan(cropId, mode) {
+    const key = `${cropId}|${mode}`;
+    if (sellPlans[key]) return sellPlans[key];
+    const crop = D.CROPS_BY_ID[cropId];
+    let plan = { steps: [], prices: tierPricesOf(crop.sell) };
+    if (mode === 'best') {
+      const byTier = D.QUALITY_TIERS.map((t) => processChains(cropId, t.mult));
+      const sum = (ps) => ps.reduce((t, x) => t + x, 0);
+      (D.PROCESSING[cropId] || []).forEach((chain, ci) => {
+        if (chain.some((st) => st.bee)) return;
+        chain.forEach((_, k) => {
+          const prices = byTier.map((chs) => chs[ci].steps[k].price);
+          if (sum(prices) > sum(plan.prices)) plan = { steps: chain.slice(0, k + 1), prices };
+        });
+      });
+    }
+    sellPlans[key] = plan;
+    return plan;
+  }
+
+  const CALC = { processChains, sellPlan, rankAllows, lifeSeasons, qualityOdds, expectedPrice, priceVariance, simulate, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else root.CICalc = CALC;
