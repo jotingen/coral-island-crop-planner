@@ -63,6 +63,7 @@
   }
 
   const GOALS = ['profit', 'labor', 'roi', 'minYield', 'even'];
+  const FILL_FROM = ['corner', 'top', 'center', 'bottom'];
   // Quality tiers, in produce() order after the item total.
   const MIN_KEYS = ['basic', 'bronze', 'silver', 'gold', 'osmium'];
   const MIN_LABEL = { basic: 'basic', bronze: 'bronze', silver: 'silver', gold: 'gold', osmium: 'osmium' };
@@ -512,7 +513,6 @@
   // gold; end: gold left after paying for the season after the last (below 0: short).
   // Sprinklers from nearest to farthest from the point auto-plan fills from (in each group: its top-left
   // corner, top center, center or bottom center), so the best crops end up there and empty ones farthest away.
-  const FILL_FROM = ['corner', 'top', 'center', 'bottom'];
   function fillOrder(sps) {
     const from = state.farm.auto.fillFrom;
     const groups = new Map(state.farm.groups.map((g, i) => [g.id, { g, i }]));
