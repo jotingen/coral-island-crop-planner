@@ -182,3 +182,10 @@ td.thin { color: #c77700; }
 fieldset.auto-plan input#startGold { width: 12ch; }
 table.data tr.proc-first td { border-top: 2px solid var(--line); }
 .proc-machine { color: #6b7785; font-size: 0.85em; }
+.check-filter { display: inline-block; position: relative; margin-right: 12px; vertical-align: middle; }
+.check-filter summary { cursor: pointer; padding: 3px 8px; border: 1px solid var(--line); border-radius: 5px; background: #fff; list-style: none; }
+.check-filter summary::after { content: ' \25BE'; }
+.check-pop { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 180px; margin-top: 2px; padding: 6px 8px; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.15); }
+.check-pop label { display: block; white-space: nowrap; padding: 1px 0; }
+.check-pop .check-all { font-style: italic; }
+.check-list { max-height: 260px; overflow-y: auto; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }

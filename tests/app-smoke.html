@@ -360,6 +360,21 @@
       $('#procSort').value = 'pct'; fire($('#procSort'), 'change');
       check('best % gain first is a wine/kimchi/aged chain', /wine|kimchi|mead|Aged/.test(doc.querySelector('#procTable tbody tr').textContent), procCrops()[0]);
 
+      const tickBox = (sel, v, on) => { const b = $(sel).querySelector(`input[data-check="${v}"]`); b.checked = on; fire(b, 'change'); };
+      tickBox('#procSeasonFilter', '__none', true);
+      check('season None hides all crops', !doc.querySelector('#procTable tbody tr.proc-first') && /None/.test($('#procSeasonFilter summary').textContent), '');
+      tickBox('#procSeasonFilter', 'winter', true);
+      check('winter season shows winter crops only', procCrops().sort().join() === 'Cotton,Snowdrop,Tea leaf', procCrops().join());
+      tickBox('#procSeasonFilter', '__all', true);
+      tickBox('#procCropFilter', '__none', true);
+      tickBox('#procCropFilter', 'melon', true);
+      check('crop filter shows only ticked crop', procCrops().join() === 'Melon' && /1 of/.test($('#procCropFilter summary').textContent), procCrops().join());
+      tickBox('#procCropFilter', '__none', false);
+      check('unticking None shows all crops', procCrops().length === w.CIData.CROPS.length, procCrops().length);
+      tickBox('#procCropFilter', '__all', false);
+      check('unticking All hides all crops', procCrops().length === 0, procCrops().length);
+      tickBox('#procCropFilter', '__all', true);
+
       check('no page errors', errors.length === 0, errors.join('; '));
       w.localStorage.clear();
     }
