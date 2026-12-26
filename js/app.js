@@ -50,6 +50,7 @@
       name: 'My farm',
       settings: { rank: 'F', seedUpgrade: 'basic', replant: true, reapplyFertilizer: true, qualitySkill: false },
       compare: { season: 'spring', day: 1, tiles: 1, fertilizer: 'none', showLocked: false, sortKey: 'profitPerDay', sortDir: -1 },
+      process: { quality: 'osmium', sort: 'pct' },
       fertilizers: defaultFertilizers(),
       farm: { groups: [defaultGroup()], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), view: 'spring' },
     };
@@ -167,6 +168,10 @@
     if (typeof rc.showLocked === 'boolean') s.compare.showLocked = rc.showLocked;
     if (typeof rc.sortKey === 'string' && SORTERS[rc.sortKey]) s.compare.sortKey = rc.sortKey;
     if (rc.sortDir === 1 || rc.sortDir === -1) s.compare.sortDir = rc.sortDir;
+
+    const rp = raw.process || {};
+    if (rp.quality === 'all' || D.QUALITY_TIERS.some((q) => q.id === rp.quality)) s.process.quality = rp.quality;
+    if (['name', 'pct', 'gold'].includes(rp.sort)) s.process.sort = rp.sort;
 
     const rf = raw.fertilizers || {};
     for (const f of D.FERTILIZERS) {
@@ -1661,6 +1666,44 @@ $('#farmMap').addEventListener('click', (e) => {
     });
   }
 
+  // ---------- Processing ----------
+
+  function renderProcess() {
+    const p = state.process;
+    $('#procQuality').innerHTML = options([['all', 'All qualities'], ...D.QUALITY_TIERS.map((q) => [q.id, q.name])], p.quality);
+    $('#procSort').innerHTML = options([['name', 'Crop name'], ['pct', 'Best % gain'], ['gold', 'Most gold gained']], p.sort);
+    const tiers = D.QUALITY_TIERS.filter((q) => p.quality === 'all' || q.id === p.quality);
+    const crops = D.CROPS.map((crop) => {
+      const rows = [];
+      for (const q of tiers) for (const ch of C.processChains(crop.id, q.mult)) {
+        const last = ch.steps[ch.steps.length - 1];
+        rows.push({ q, ch, total: last.price - ch.raw, pct: (last.price / ch.raw - 1) * 100 });
+      }
+      return { crop, rows, pct: Math.max(...rows.map((r) => r.pct)), gold: Math.max(...rows.map((r) => r.total)) };
+    }).filter((x) => x.rows.length);
+    const by = { name: () => 0, pct: (a, b) => b.pct - a.pct, gold: (a, b) => b.gold - a.gold }[p.sort];
+    crops.sort((a, b) => by(a, b) || a.crop.name.localeCompare(b.crop.name));
+    const depth = Math.max(...crops.flatMap((x) => x.rows.map((r) => r.ch.steps.length)));
+    const head = Array.from({ length: depth }, (_, i) => `<th class="left">Step ${i + 1}</th><th>Value</th><th>Gain</th>`).join('');
+    $('#procTable thead').innerHTML = `<tr><th class="left">Crop</th><th class="left">Quality</th><th>Sell</th>${head}<th>Total gain</th></tr>`;
+    const gain = (g, pct) => `<span class="${signClass(g)}">${g >= 0 ? '+' : ''}${money(g)} (${pct >= 0 ? '+' : ''}${Math.round(pct)}%)</span>`;
+    $('#procTable tbody').innerHTML = crops.map(({ crop, rows }) => rows.map((r, i) => {
+      const steps = Array.from({ length: depth }, (_, k) => {
+        const st = r.ch.steps[k];
+        return st
+          ? `<td class="left" title="${esc(st.machine + (st.note ? ` - ${st.note}` : ''))}">${esc(st.name)} <span class="proc-machine">(${esc(st.machine)})</span></td><td>${money(st.price)}</td><td>${gain(st.gain, st.pct)}</td>`
+          : '<td></td><td></td><td></td>';
+      }).join('');
+      return `<tr class="${i === 0 ? 'proc-first' : ''}"><td class="left">${i === 0 ? esc(crop.name) : ''}</td><td class="left">${esc(r.q.name)}</td>
+        <td>${money(Math.round(r.ch.raw))}</td>${steps}<td>${gain(r.total, r.pct)}</td></tr>`;
+    }).join('')).join('');
+  }
+
+  function bindProcess() {
+    $('#procQuality').addEventListener('change', (e) => { state.process.quality = e.target.value; persist(); renderProcess(); });
+    $('#procSort').addEventListener('change', (e) => { state.process.sort = e.target.value; persist(); renderProcess(); });
+  }
+
   // ---------- Saved farms ----------
   // Each saved farm is the whole state (settings, fertilizer costs, sprinklers), e.g. one per game.
 
@@ -1763,6 +1806,7 @@ $('#farmMap').addEventListener('click', (e) => {
     renderFarm();
     renderCompare();
     renderAssumptions();
+    renderProcess();
   }
 
   function renderAll() {
@@ -1780,6 +1824,7 @@ $('#farmMap').addEventListener('click', (e) => {
   bindFarm();
   bindCompare();
   bindAssumptions();
+  bindProcess();
   bindSaves();
   renderAll();
   let initialTab = 'farm';

@@ -37,6 +37,16 @@
         check(`${id}: base profit/day ${ppd}`, Math.abs(base - ppd) < 0.006, `got ${base.toFixed(3)}`);
       }
 
+      // Processing matches the wiki's quality prices (each step rounded to 5).
+      const melon = (q) => C.processChains('melon', D.QUALITY_TIERS.find((t) => t.id === q).mult).map((ch) => ch.steps.map((st) => st.price).join('>')).join('|');
+      check('melon jam/juice>wine basic', melon('basic') === '365|515>2320', melon('basic'));
+      check('melon jam/juice>wine bronze', melon('bronze') === '415|590>2655', melon('bronze'));
+      check('melon jam/juice>wine osmium', melon('osmium') === '715|1025>4615', melon('osmium'));
+      const cauli = C.processChains('cauliflower', 1);
+      check('cauliflower pickles>kimchi 280>1400', cauli[0].steps.map((s) => s.price).join('>') === '280>1400' && cauli[0].steps[1].gain === 1120, JSON.stringify(cauli[0].steps));
+      check('tomato has no wine', !C.processChains('tomato', 1).some((ch) => ch.steps.length > 1), '');
+      check('every crop has a processing option', D.CROPS.every((c) => C.processChains(c.id, 1).length), D.CROPS.filter((c) => !C.processChains(c.id, 1).length).map((c) => c.id).join());
+
       // Multi-season crops keep going into the next season.
       const hp = sim('hot-pepper', 'summer', 1);
       check('hot pepper summer spans 2 seasons', hp.lastDay === 56 && hp.seedsBought === 1, JSON.stringify([hp.lastDay, hp.seedsBought]));

@@ -150,7 +150,26 @@
       .sort((a, b) => b.r.profit - a.r.profit);
   }
 
-  const CALC = { rankAllows, lifeSeasons, qualityOdds, expectedPrice, priceVariance, simulate, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
+  const round5 = (n) => Math.round(n / 5) * 5;
+
+  // Processing chains for one crop at a quality multiplier: [{ raw, steps: [{ name, machine,
+  // note, price, gain, pct }] }]. gain/pct compare each step with its input.
+  function processChains(cropId, mult) {
+    const crop = D.CROPS_BY_ID[cropId];
+    const raw = crop.sell * mult;
+    return (D.PROCESSING[cropId] || []).map((chain) => {
+      let prev = raw;
+      const steps = chain.map((st) => {
+        const price = round5(st.fixed != null ? st.fixed * mult : st.mult * prev + (st.add || 0));
+        const step = { name: st.name, machine: st.machine, note: st.note || '', price, gain: price - prev, pct: (price / prev - 1) * 100 };
+        prev = price;
+        return step;
+      });
+      return { raw, steps };
+    });
+  }
+
+  const CALC = { processChains, rankAllows, lifeSeasons, qualityOdds, expectedPrice, priceVariance, simulate, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else root.CICalc = CALC;

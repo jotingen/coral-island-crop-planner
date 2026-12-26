@@ -350,6 +350,16 @@
       $('#autoCover').checked = true; fire($('#autoCover'), 'change');
       $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
 
+      const procCrops = () => [...doc.querySelectorAll('#procTable tbody tr.proc-first td:first-child')].map((td) => td.textContent);
+      check('processing defaults to osmium rows', [...doc.querySelectorAll('#procTable tbody tr td:nth-child(2)')].every((td) => td.textContent === 'Osmium') && procCrops().length === w.CIData.CROPS.length, procCrops().length);
+      check('processing has two step columns', doc.querySelectorAll('#procTable thead th').length === 10, doc.querySelectorAll('#procTable thead th').length);
+      $('#procSort').value = 'name'; fire($('#procSort'), 'change');
+      check('processing sorts by name', procCrops().join() === w.CIData.CROPS.map((c) => c.name).join(), procCrops().slice(0, 3).join());
+      $('#procQuality').value = 'all'; fire($('#procQuality'), 'change');
+      check('all qualities shows 5 melon rows per path', [...doc.querySelectorAll('#procTable tbody tr')].filter((tr) => /Melon wine/.test(tr.textContent)).length === 5, '');
+      $('#procSort').value = 'pct'; fire($('#procSort'), 'change');
+      check('best % gain first is a wine/kimchi/aged chain', /wine|kimchi|mead|Aged/.test(doc.querySelector('#procTable tbody tr').textContent), procCrops()[0]);
+
       check('no page errors', errors.length === 0, errors.join('; '));
       w.localStorage.clear();
     }

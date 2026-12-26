@@ -35,6 +35,7 @@
     <button type="button" role="tab" data-tab="farm">My farm</button>
     <button type="button" role="tab" data-tab="compare">Compare crops</button>
     <button type="button" role="tab" data-tab="assumptions">Fertilizer &amp; data</button>
+    <button type="button" role="tab" data-tab="process">Processing</button>
   </nav>
 
   <main>
@@ -152,6 +153,19 @@
       <h2>About the data</h2>
       <p class="hint">Crop data is for Coral Island 1.4. It was cross-checked against the official Coral Island Wiki, the Fandom wiki, Bloxodes and gemelog, and the 1.1–1.4 patch notes list no crop stat changes.
         Fruit plants, fruit trees and ocean crops aren't included yet. Seasons are 28 days; a crop must be ready by day 28 of its last season.</p>
+    </section>
+    <section id="tab-process" class="tab panel">
+      <h2>Processing values</h2>
+      <div class="controls">
+        <label>Quality <select id="procQuality"></select></label>
+        <label>Sort by <select id="procSort"></select></label>
+      </div>
+      <p class="hint">Each row is one way to process a crop. Gain compares each step with what went into it; the total compares the last product with selling the crop.
+        Products keep the crop's quality. Prices follow the wiki's artisan rules (Mason jar 1.5&times; + 15, Keg juice 2.2&times;, Aging barrel wine/mead 4.5&times;, kimchi 5&times;, Bee house honey 3&times;), rounded to 5.
+        Fixed-price products (flour, beer, tofu, &hellip;) are scaled by the quality multiplier, which is an estimate. Honey comes from a Bee house beside planted flowers, so the flowers aren't used up.</p>
+      <div class="table-wrap">
+        <table id="procTable" class="data"><thead></thead><tbody></tbody></table>
+      </div>
     </section>
   </main>
 

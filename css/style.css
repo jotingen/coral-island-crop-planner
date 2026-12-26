@@ -180,3 +180,5 @@ details.guide > summary { cursor: pointer; font-weight: 700; margin-bottom: 8px;
 td.thin { color: #c77700; }
 .hint.neg { color: #c0392b; }
 fieldset.auto-plan input#startGold { width: 12ch; }
+table.data tr.proc-first td { border-top: 2px solid var(--line); }
+.proc-machine { color: #6b7785; font-size: 0.85em; }

@@ -111,6 +111,40 @@
     id: slug(name), name, type, rank, growth, regrow, seed, sell, seasons: seasons.split(','),
   })).sort((a, b) => a.name.localeCompare(b.name));
 
+  // Artisan processing (official Coral Island Wiki artisan pages, cross-checked with Fandom).
+  // A step's price is mult x (the input's price) + add, or a fixed Basic price scaled by the
+  // input's quality multiplier; each step is rounded to the nearest 5. This reproduces the wiki's
+  // quality prices, e.g. Melon jam 365/415/470/540/715 and Melon wine 2320/2655/2995/3465/4615.
+  // `{c}` is replaced by the crop name. Fixed-price products' quality prices are an estimate.
+  const JAM = { name: '{c} jam', machine: 'Mason jar', mult: 1.5, add: 15 };
+  const PICKLES = { name: 'Pickled {c}', machine: 'Mason jar', mult: 1.5, add: 15 };
+  const KIMCHI = { name: '{c} kimchi', machine: 'Aging barrel', mult: 5 };
+  const JUICE = { name: '{c} juice', machine: 'Keg', mult: 2.2 };
+  const WINE = { name: '{c} wine', machine: 'Aging barrel', mult: 4.5 };
+  const HONEY = { name: '{c} honey', machine: 'Bee house', mult: 3, note: 'Bee house next to the planted flowers; the flowers are not used up' };
+  const MEAD = { name: '{c} mead', machine: 'Aging barrel', mult: 4.5 };
+  const fixed = (name, machine, price) => ({ name, machine, fixed: price });
+  const PROCESS_BY_TYPE = {
+    Fruit: [[JAM], [JUICE, WINE]],
+    Vegetable: [[PICKLES, KIMCHI], [JUICE]],
+    Flower: [[HONEY, MEAD]],
+  };
+  const PROCESS_BY_CROP = {
+    tomato: [[JAM], [JUICE]],
+    pumpkin: [[PICKLES, KIMCHI], [JUICE]],
+    soybean: [[fixed('Tempeh', 'Mason jar', 55)], [fixed('Tofu', 'Cheese press', 40)], [fixed('Soybean flour', 'Mill', 40)]],
+    sugarcane: [[fixed('Cane nectar', 'Keg', 50)], [fixed('Sugar', 'Mill', 45)], [fixed('Syrup', 'Cheese press', 45)]],
+    'coffee-bean': [[fixed('Coffee', 'Keg', 90), { name: 'Aged coffee', machine: 'Aging barrel', mult: 2 }]],
+    'tea-leaf': [[fixed('Green tea', 'Keg', 120), { name: 'Kombucha', machine: 'Aging barrel', mult: 2 }]],
+    wheat: [[fixed('Beer', 'Keg', 150), { name: 'Aged beer', machine: 'Aging barrel', mult: 3 }], [fixed('Wheat flour', 'Mill', 65)]],
+    barley: [[fixed('Barley beer', 'Keg', 255), { name: 'Aged barley beer', machine: 'Aging barrel', mult: 3 }], [fixed('Barley flour', 'Mill', 235)]],
+    rice: [[fixed('Sake', 'Keg', 460), { name: 'Aged sake', machine: 'Aging barrel', mult: 3 }], [fixed('Rice flour', 'Mill', 90)], [fixed('Rice vinegar', 'Mason jar', 115)]],
+    amaranth: [[fixed('Amaranth flour', 'Mill', 50)]],
+    cotton: [[fixed('Cotton cloth', 'Loom', 210)]],
+  };
+  const PROCESSING = Object.fromEntries(CROPS.map((c) => [c.id, (PROCESS_BY_CROP[c.id] || PROCESS_BY_TYPE[c.type] || [])
+    .map((chain) => chain.map((st) => Object.assign({}, st, { name: st.name.replace('{c}', c.name) })))]));
+
   // Watered area excludes the sprinkler's own tile. Lumina sprinklers cover the same areas.
   const SPRINKLERS = [
     { id: 'I', name: 'Sprinkler I (3×3)', tiles: 8 },
@@ -119,7 +153,7 @@
   ];
 
   const DATA = {
-    SEASONS, SEASON_DAYS, RANKS, QUALITY_TIERS, QUALITY_ODDS, SEED_UPGRADES, FERTILIZERS, CROPS, SPRINKLERS,
+    SEASONS, SEASON_DAYS, RANKS, QUALITY_TIERS, QUALITY_ODDS, SEED_UPGRADES, FERTILIZERS, CROPS, SPRINKLERS, PROCESSING,
     CROPS_BY_ID: Object.fromEntries(CROPS.map((c) => [c.id, c])),
   };
 
