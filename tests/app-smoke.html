@@ -277,9 +277,27 @@
       qBox.checked = false; fire(qBox, 'change');
       check('no skill notes when skill off', !doc.querySelector('.skill-note'), '');
       $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
-      check('no Flash note without Flash', $('#autoFlashNote').hidden && !doc.querySelector('.flash-note'), '');
-      $('#autoFert').value = 'flash2'; fire($('#autoFert'), 'change'); $('#btnAutoPlan').click();
-      check('Flash with SFH warns', !$('#autoFlashNote').hidden && doc.querySelectorAll('.flash-note').length > 0, '');
+      const fertIds = (sel) => [...sel.options].map((o) => o.value);
+      check('no Flash offered with SFH', !fertIds($('#autoFert')).some((v) => v.startsWith('flash'))
+        && !fertIds(doc.querySelector('[data-sp-field="fertilizer"]')).some((v) => v.startsWith('flash')) && $('#autoFlashNote').hidden, '');
+      $('#autoSfh').checked = false; fire($('#autoSfh'), 'change');
+      $('#autoCover').checked = false; fire($('#autoCover'), 'change');
+      const yearTotal = () => [...doc.querySelectorAll('.sp-year strong')].reduce((t, el) => t + parseFloat(el.textContent.replace(/[^\d.-]/g, '')), 0);
+      const planWith = (f) => { $('#autoFert').value = f; fire($('#autoFert'), 'change'); $('#btnAutoPlan').click(); return yearTotal(); };
+      const fixed = ['none', 'fert1', 'fert2', 'fert3', 'flash1', 'flash2', 'flash3'].map((f) => planWith(f));
+      check('Flash offered without SFH and warns', !$('#autoFlashNote').hidden && doc.querySelectorAll('.flash-note').length > 0, '');
+      const bestTotal = planWith('best');
+      const used = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers.map((sp) => sp.seasons.spring.fertilizer);
+      check('Best fertilizer beats every single fertilizer', bestTotal >= Math.max(...fixed) - 1 && used.every((f) => f !== 'best'), `${bestTotal} vs ${fixed.join()}`);
+      const flashSp = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers.some((sp) => Object.values(sp.seasons).some((c) => c.fertilizer.startsWith('flash')));
+      $('#setAllowFlash').checked = false; fire($('#setAllowFlash'), 'change');
+      const noFlash = (st) => st.farm.sprinklers.every((sp) => Object.values(sp.seasons).every((c) => !c.fertilizer.startsWith('flash')));
+      check('disallowing Flash removes it', noFlash(JSON.parse(w.localStorage.getItem('coralIslandPlanner.current'))) && !fertIds($('#autoFert')).some((v) => v.startsWith('flash')), String(flashSp));
+      $('#setAllowFlash').checked = true; fire($('#setAllowFlash'), 'change');
+      planWith('flash2');
+      $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
+      check('turning SFH on clears Flash', noFlash(JSON.parse(w.localStorage.getItem('coralIslandPlanner.current'))) && $('#autoFert').value === 'none', $('#autoFert').value);
+      $('#autoCover').checked = true; fire($('#autoCover'), 'change');
       $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
 
       check('no page errors', errors.length === 0, errors.join('; '));

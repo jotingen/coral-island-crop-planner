@@ -48,7 +48,7 @@
       app: APP_ID,
       version: STATE_VERSION,
       name: 'My plan',
-      settings: { rank: 'F', seedUpgrade: 'basic', replant: true, reapplyFertilizer: true, flashAffectsRegrowth: false, qualitySkill: false, farmTiles: 0 },
+      settings: { rank: 'F', seedUpgrade: 'basic', replant: true, reapplyFertilizer: true, allowFlash: true, qualitySkill: false, farmTiles: 0 },
       compare: { season: 'spring', day: 1, tiles: 1, fertilizer: 'none', showLocked: false, sortKey: 'profitPerDay', sortDir: -1 },
       fertilizers: defaultFertilizers(),
       plantings: [],
@@ -101,7 +101,7 @@
           if (!sp) {
             sp = defaultSprinkler(grp.type, '');
             Object.assign(sp, { g: grp.id, x, y, sfh: farm.auto.sfh });
-            for (const s of D.SEASONS) sp.seasons[s].fertilizer = farm.auto.fertilizer;
+            for (const s of D.SEASONS) sp.seasons[s].fertilizer = farm.auto.fertilizer === 'best' ? 'none' : farm.auto.fertilizer;
           }
           sp.name = multi ? `${gi + 1}-${posLabel(x, y)}` : posLabel(x, y);
           out.push(sp);
@@ -147,7 +147,7 @@
     const rs = raw.settings || {};
     if (D.RANKS.includes(rs.rank)) s.settings.rank = rs.rank;
     if (D.SEED_UPGRADES.some((u) => u.id === rs.seedUpgrade)) s.settings.seedUpgrade = rs.seedUpgrade;
-    for (const k of ['replant', 'reapplyFertilizer', 'flashAffectsRegrowth', 'qualitySkill']) if (typeof rs[k] === 'boolean') s.settings[k] = rs[k];
+    for (const k of ['replant', 'reapplyFertilizer', 'allowFlash', 'qualitySkill']) if (typeof rs[k] === 'boolean') s.settings[k] = rs[k];
     s.settings.farmTiles = clampInt(rs.farmTiles, 0, 100000, 0);
 
     const rc = raw.compare || {};
@@ -183,7 +183,7 @@
     const ra = rfarm.auto || {};
     if (typeof ra.sfh === 'boolean') s.farm.auto.sfh = ra.sfh;
     if (typeof ra.coverAll === 'boolean') s.farm.auto.coverAll = ra.coverAll;
-    if (D.FERTILIZERS.some((f) => f.id === ra.fertilizer)) s.farm.auto.fertilizer = ra.fertilizer;
+    if (ra.fertilizer === 'best' || D.FERTILIZERS.some((f) => f.id === ra.fertilizer)) s.farm.auto.fertilizer = ra.fertilizer;
     if (GOALS.includes(ra.goal)) s.farm.auto.goal = ra.goal;
     for (const k of MIN_KEYS) s.farm.auto.min[k] = clampInt((ra.min || {})[k], 0, 100000, 0);
     if (MAP_VIEWS.includes(rfarm.view)) s.farm.view = rfarm.view;
@@ -204,7 +204,21 @@
     if (groups.length) s.farm.groups = groups;
     s.farm.sprinklers = sps;
     syncGrid(s.farm);
+    enforceFlash(s);
     return s;
+  }
+
+  // Flash only gives a random chance to speed up each growth stage, so an SFH load (fixed seed counts)
+  // can't be planned with it: Flash is never used on SFH sprinklers, nor anywhere when it's not allowed.
+  // A tile holds one fertilizer, so Flash and quality fertilizer can't be combined.
+  const isFlash = (id) => (D.FERTILIZERS.find((f) => f.id === id) || {}).kind === 'speed';
+  const fertAllowed = (id, sfh, settings = state.settings) => !isFlash(id) || (settings.allowFlash && !sfh);
+  function enforceFlash(s = state) {
+    const fix = (id, sfh) => (fertAllowed(id, sfh, s.settings) ? id : 'none');
+    for (const sp of s.farm.sprinklers) for (const season of D.SEASONS) sp.seasons[season].fertilizer = fix(sp.seasons[season].fertilizer, sp.sfh);
+    s.farm.auto.fertilizer = fix(s.farm.auto.fertilizer, s.farm.auto.sfh);
+    s.compare.fertilizer = fix(s.compare.fertilizer, false);
+    for (const p of s.plantings) p.fertilizer = fix(p.fertilizer, false);
   }
 
   // ---------- Storage ----------
@@ -268,14 +282,16 @@
       seedUpgrade: state.settings.seedUpgrade,
       replant: state.settings.replant,
       reapplyFertilizer: state.settings.reapplyFertilizer,
-      flashAffectsRegrowth: state.settings.flashAffectsRegrowth,
       qualitySkill: state.settings.qualitySkill,
     });
   }
 
   const options = (items, selected) => items.map(([v, label]) => `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(label)}</option>`).join('');
   const seasonOptions = (sel) => options(D.SEASONS.map((s) => [s, cap(s)]), sel);
-  const fertOptions = (sel) => options(D.FERTILIZERS.map((f) => [f.id, f.name]), sel);
+  const fertOptions = (sel, sfh = false, best = false) => options(
+    (best ? [['best', 'Best (compare all)']] : []).concat(D.FERTILIZERS.filter((f) => fertAllowed(f.id, sfh)).map((f) => [f.id, f.name])),
+    sel,
+  );
   const cropOptions = (season, sel) => options(
     D.CROPS.filter((c) => c.seasons.includes(season)).map((c) => [c.id, c.name + (C.rankAllows(c.rank, state.settings.rank) ? '' : ` (rank ${c.rank})`)]),
     sel,
@@ -300,7 +316,7 @@
     $('#setSeedUpgrade').innerHTML = options(D.SEED_UPGRADES.map((u) => [u.id, u.name]), state.settings.seedUpgrade);
     $('#setReplant').checked = state.settings.replant;
     $('#setReapply').checked = state.settings.reapplyFertilizer;
-    $('#setFlashRegrow').checked = state.settings.flashAffectsRegrowth;
+    $('#setAllowFlash').checked = state.settings.allowFlash;
     $('#setQualitySkill').checked = state.settings.qualitySkill;
     $('#setFarmTiles').value = state.settings.farmTiles;
   }
@@ -311,7 +327,7 @@
     on('#setSeedUpgrade', (t) => { state.settings.seedUpgrade = t.value; });
     on('#setReplant', (t) => { state.settings.replant = t.checked; });
     on('#setReapply', (t) => { state.settings.reapplyFertilizer = t.checked; });
-    on('#setFlashRegrow', (t) => { state.settings.flashAffectsRegrowth = t.checked; });
+    on('#setAllowFlash', (t) => { state.settings.allowFlash = t.checked; enforceFlash(); });
     on('#setQualitySkill', (t) => { state.settings.qualitySkill = t.checked; });
     on('#setFarmTiles', (t) => { state.settings.farmTiles = clampInt(t.value, 0, 100000, 0); t.value = state.settings.farmTiles; });
     $('#planName').addEventListener('change', (e) => { state.name = e.target.value.trim().slice(0, 60) || 'My plan'; e.target.value = state.name; persist(); });
@@ -408,7 +424,6 @@
       seedUpgrade: state.settings.seedUpgrade,
       replant: sp.sfh || state.settings.replant,
       reapplyFertilizer: sp.sfh || state.settings.reapplyFertilizer,
-      flashAffectsRegrowth: state.settings.flashAffectsRegrowth,
       qualitySkill: !sp.sfh && state.settings.qualitySkill,
       noWrap: true,
     };
@@ -449,12 +464,29 @@
   // Produce of a crop pick (main crop and its finisher) in one season, per tile.
   const pickProduce = (p, season) => [[p.crop.id, produce(p.r, season)]].concat(p.filler ? [[p.filler.crop.id, produce(p.filler.r, season)]] : []);
 
-  // Candidates for a season, best first.
-  function candidates(sp, season, fertId) {
-    const opts = farmOpts(sp, fertId);
+  // Candidates for a season, best first; each carries the fertilizer it was scored with (`fert`).
+  // fertId 'best' scores every allowed fertilizer per crop (quality vs Flash: profit already includes the
+  // fertilizer cost, the quality odds and the extra harvests from faster growth) and keeps the best.
+  // With minimums (`mins`, minimum yields mode), fertilizers that can reach every wanted minimum
+  // (e.g. osmium needs quality fertilizer with low seed upgrades) are preferred.
+  function candidates(sp, season, fertId, mins = []) {
+    const ferts = fertId === 'best' ? D.FERTILIZERS.filter((f) => fertAllowed(f.id, sp.sfh)).map((f) => f.id) : [fertId];
+    const reaches = (x) => mins.every((m, i) => !m || produce(x.r, season)[i] > 0);
     return allowedCrops()
       .filter((c) => c.seasons.includes(season))
-      .map((c) => candidate(c, season, opts, sp.sfh))
+      .map((c) => {
+        const vs = ferts.map((f) => {
+          const x = candidate(c, season, farmOpts(sp, f), sp.sfh);
+          if (x) x.fert = f;
+          return x;
+        }).filter(Boolean);
+        const ok = vs.filter(reaches);
+        const pool = ok.length ? ok : vs;
+        const pick = pool.sort((a, b) => b.score - a.score)[0];
+        // Fallback for a sprinkler that can't take Flash (an SFH sprinkler on a mostly manual farm).
+        if (pick) pick.altFert = (pool.find((x) => !isFlash(x.fert)) || { fert: 'none' }).fert;
+        return pick;
+      })
       .filter(Boolean)
       .sort((a, b) => b.score - a.score);
   }
@@ -487,7 +519,7 @@
     const skipped = {};
     const short = {};
     const candsBy = {};
-    for (const season of D.SEASONS) candsBy[season] = isActive(season) ? candidates({ tiles: 1, sfh: a.sfh }, season, a.fertilizer) : [];
+    for (const season of D.SEASONS) candsBy[season] = isActive(season) ? candidates({ tiles: 1, sfh: a.sfh }, season, a.fertilizer, mins) : [];
     // Sprinklers a crop needs in a season when nothing of it is growing yet.
     const needOf = (c, s, tiles) => {
       let k = cover ? 1 : 0;
@@ -573,6 +605,7 @@
         const p = picks[i];
         const cfg = sp.seasons[season];
         cfg.cropId = p.crop.id;
+        cfg.fertilizer = fertAllowed(p.fert, sp.sfh) ? p.fert : p.altFert;
         cfg.fillerId = p.filler ? p.filler.crop.id : '';
         busy.set(sp.id, { seasons: p.r.seasons.slice(1), cropId: p.crop.id, pick: p });
         addYield(p, sp.tiles);
@@ -960,7 +993,7 @@
           const c = D.CROPS_BY_ID[cfg.cropId];
           const flags = c && !C.rankAllows(c.rank, state.settings.rank) ? `<span class="badge warn">needs rank ${c.rank}</span>` : '';
           crop = `<select data-sp-field="cropId" data-season="${row.season}">${crops}</select>${flags}`;
-          fert = `<select data-sp-field="fertilizer" data-season="${row.season}">${fertOptions(cfg.fertilizer)}</select>`;
+          fert = `<select data-sp-field="fertilizer" data-season="${row.season}">${fertOptions(cfg.fertilizer, sp.sfh)}</select>`;
         }
         const harvest = row.kind === 'empty' ? '' : `${row.part.harvests}${row.days.length ? ` <span class="days">day ${row.days.join(', ')}</span>` : ''}`;
         const best = row.kind === 'cont' ? '' : `<button type="button" class="ghost small" data-sp-best="${row.season}" title="Pick the most profitable crop (and finisher) for this season">Best</button>`;
@@ -982,7 +1015,7 @@
           <label title="Watered tiles you actually plant (fewer if something blocks the area)">Tiles <input data-sp-field="tiles" type="number" min="1" max="80" value="${sp.tiles}"></label>
           <label title="Auto SFH plants, fertilizes and harvests every morning"><input data-sp-field="sfh" type="checkbox"${sp.sfh ? ' checked' : ''}> Auto SFH</label>
           ${sp.sfh && state.settings.qualitySkill ? '<span class="hint skill-note" title="SFH harvests don\'t trigger skills">Quality Crop skill not applied</span>' : ''}
-          ${sp.sfh && D.SEASONS.some((s) => sp.seasons[s].cropId && D.FERTILIZERS.find((f) => f.id === sp.seasons[s].fertilizer)?.kind === 'speed') ? '<span class="neg flash-note" title="Flash only gives a chance to speed up each growth stage, so harvest days and the seeds an SFH uses can differ from this plan. Check the slots during the season.">Flash: seed counts and harvest days are estimates</span>' : ''}
+          ${!sp.sfh && D.SEASONS.some((s) => sp.seasons[s].cropId && isFlash(sp.seasons[s].fertilizer)) ? '<span class="hint flash-note" title="Flash only gives a chance to speed up each growth stage, so actual harvest days can come earlier or later than planned">Flash: harvest days are estimates</span>' : ''}
           <span class="grow"></span>
           <span class="sp-year">Year: <strong class="${signClass(year)}">${money(year)}</strong></span>
           <button type="button" class="small" data-sp-action="bestAll" title="Pick the best crop for every season">Best for all seasons</button>
@@ -1128,7 +1161,7 @@
   function renderAuto() {
     const a = state.farm.auto;
     const groups = state.farm.groups;
-    if (!$('#autoFert').innerHTML) $('#autoFert').innerHTML = fertOptions(a.fertilizer);
+    $('#autoFert').innerHTML = fertOptions(a.fertilizer, a.sfh, true);
     const types = D.SPRINKLERS.map((t) => [t.id, t.name]);
     const skillNote = (grp) => {
       if (!state.settings.qualitySkill) return '';
@@ -1149,7 +1182,10 @@
     $('#autoSfh').checked = a.sfh;
     $('#autoCover').checked = a.coverAll;
     $('#autoFert').value = a.fertilizer;
-    $('#autoFlashNote').hidden = !(a.sfh && D.FERTILIZERS.find((f) => f.id === a.fertilizer)?.kind === 'speed');
+    $('#autoFlashNote').hidden = a.sfh || !(isFlash(a.fertilizer) || (a.fertilizer === 'best' && state.settings.allowFlash));
+    $('#autoFlashNote').textContent = a.fertilizer === 'best'
+      ? 'Best compares quality fertilizer and Flash. Flash speed-ups are random, so harvest days with Flash are estimates'
+      : 'Flash speed-ups are random, so harvest days are estimates';
     $('#autoGoal').value = a.goal;
     $('#minYieldOpts').hidden = a.goal !== 'minYield';
     for (const k of MIN_KEYS) $(`#minYieldOpts [data-min="${k}"]`).value = a.min[k];
@@ -1162,9 +1198,10 @@
 
   function applyBest(sp, season) {
     const cfg = sp.seasons[season];
-    const best = bestFor(sp, season, cfg.fertilizer);
+    const best = bestFor(sp, season, state.farm.auto.fertilizer === 'best' ? 'best' : cfg.fertilizer);
     if (!best) { cfg.cropId = ''; cfg.fillerId = ''; return null; }
     cfg.cropId = best.crop.id;
+    cfg.fertilizer = best.fert;
     cfg.fillerId = best.filler ? best.filler.crop.id : '';
     return best;
   }
@@ -1221,11 +1258,12 @@ $('#btnAddGroup').addEventListener('click', () => {
 $('#autoSfh').addEventListener('change', () => {
   farm().auto.sfh = $('#autoSfh').checked;
   for (const sp of farm().sprinklers) sp.sfh = farm().auto.sfh;
+  enforceFlash();
   changed();
 });
 $('#autoFert').addEventListener('change', () => {
   farm().auto.fertilizer = $('#autoFert').value;
-  for (const sp of farm().sprinklers) for (const s of D.SEASONS) sp.seasons[s].fertilizer = farm().auto.fertilizer;
+  if (farm().auto.fertilizer !== 'best') for (const sp of farm().sprinklers) for (const s of D.SEASONS) sp.seasons[s].fertilizer = farm().auto.fertilizer;
   changed();
 });
 $('#autoGoal').addEventListener('change', () => { farm().auto.goal = $('#autoGoal').value; changed(); });
@@ -1306,7 +1344,7 @@ $('#farmMap').addEventListener('click', (e) => {
         sp.type = t.value;
         sp.tiles = D.SPRINKLERS.find((x) => x.id === t.value).tiles;
       } else if (field === 'tiles') sp.tiles = clampInt(t.value, 1, 80, sp.tiles);
-      else if (field === 'sfh') sp.sfh = t.checked;
+      else if (field === 'sfh') { sp.sfh = t.checked; enforceFlash(); }
       else {
         const cfg = sp.seasons[t.dataset.season];
         cfg[field] = t.value;
@@ -1346,7 +1384,7 @@ $('#farmMap').addEventListener('click', (e) => {
     const prevCrop = cropSel.value;
     $('#addSeason').innerHTML = seasonOptions(addForm.season);
     cropSel.innerHTML = cropOptions(addForm.season, prevCrop);
-    if (!$('#addFert').innerHTML) $('#addFert').innerHTML = fertOptions('none');
+    $('#addFert').innerHTML = fertOptions($('#addFert').value || 'none');
   }
 
   function renderPlan() {

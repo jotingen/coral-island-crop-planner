@@ -68,7 +68,7 @@
 
     const speed = fert.kind === 'speed' ? fert.speed : 0;
     const growth = adjustedDays(crop.growth, speed);
-    const regrow = crop.regrow ? (opts.flashAffectsRegrowth ? adjustedDays(crop.regrow, speed) : crop.regrow) : 0;
+    const regrow = crop.regrow || 0; // Flash is assumed to shorten only the first growth
     const lastDay = seasons.length * D.SEASON_DAYS;
     result.growth = growth;
     result.regrow = regrow;

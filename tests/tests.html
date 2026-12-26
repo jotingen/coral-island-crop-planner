@@ -60,11 +60,9 @@
       const t1 = sim('potato', 'spring', 1), t10 = sim('potato', 'spring', 1, { tiles: 10 });
       check('tiles scale profit', Math.abs(t10.profit - 10 * t1.profit) < 1e-9, '');
 
-      // Flash shortens first growth; regrowth only when enabled.
+      // Flash shortens first growth only.
       const f = sim('strawberry', 'spring', 1, { fertilizer: flash(0.3) });
       check('flash 30% makes strawberry 7 days', f.growth === 7 && f.regrow === 4 && f.harvestDays[0] === 8, JSON.stringify([f.growth, f.regrow]));
-      const fr = sim('strawberry', 'spring', 1, { fertilizer: flash(0.3), flashAffectsRegrowth: true });
-      check('flash regrowth option', fr.regrow === 3, `got ${fr.regrow}`);
       check('flash never below 1 day', C.adjustedDays(1, 0.9) === 1, '');
 
       // Fertilizer counting.

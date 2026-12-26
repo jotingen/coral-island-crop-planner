@@ -24,7 +24,8 @@ Open `index.html` in your browser by double-clicking it.
       - *Even produce* hands out sprinklers so every crop ends up with about the same number of items each season.
     - **Expected produce per crop** (under the cost table) lists each crop's expected items, gold-or-better items and osmium items per season. With minimum yields, cells below a minimum are red.
     - **Quality Crop skill** (settings bar): the Farming skill's 10% chance to harvest one quality tier higher. It only applies to hand harvests; Auto SFH harvests don't trigger it, so sprinklers and groups using SFH show a note that the skill isn't applied there.
-    - **Flash with SFH**: Flash only gives a chance to speed up each growth stage, so with SFH the planner's seed counts and harvest days are estimates; a red note warns when that combination is used. Auto-plan never picks Flash itself.
+    - **Fertilizer**: one fertilizer for every sprinkler, or **Best (compare all)**, which tries every allowed fertilizer on each crop and keeps the one with the best score for your layout mode. Profit already includes the fertilizer cost, the quality odds and any extra harvests from faster growth. In minimum-yields mode it prefers fertilizers that can reach your minimums (e.g. osmium).
+    - **Flash fertilizer** is only offered for sprinklers without Auto SFH (an SFH load needs fixed harvest days, and Flash speed-ups are random), and only while **Allow Flash fertilizer** (settings bar) is ticked. A tile holds one fertilizer, so Flash and quality fertilizer can't be combined. Turning SFH on, or Flash off, swaps any Flash for no fertilizer. Sprinklers using Flash show a note that their harvest days are estimates.
   - **Season guide** lists, for each season:
     - what to keep from last season;
     - what to load on day 1, and with how many seeds;
@@ -55,7 +56,7 @@ Browser storage belongs to one browser. Plans saved in Edge won't appear in Chro
 - Single-harvest crops are replanted on harvest day while they can still mature. You can turn this off.
 - Multi-season crops (Hot pepper, Lily, Radish, Snowdrop, Cotton) keep growing into their next season.
 - Revenue uses the **expected** sale price from the official quality odds for your Ling's Lab seed upgrade and quality fertilizer. Multipliers are Basic ×1, Bronze ×1.15, Silver ×1.3, Gold ×1.5 and Osmium ×2.
-- **Flash fertilizer** gives each growth stage a *chance* to speed up, and the odds aren't published. The planner uses an editable "growth time saved" estimate instead.
+- **Flash fertilizer** gives each growth stage a *chance* to speed up, and the odds aren't published. The planner uses an editable "growth time saved" estimate instead, applied to the first growth only (not regrowth).
 - Profit/tile/day divides one tile's profit by the days from planting to the end of the crop's season or seasons.
 
 ## Data sources (Coral Island 1.4)
