@@ -81,9 +81,12 @@
             <label>Season <select id="startSeason"></select></label>
             <label title="First planting day. An Auto SFH plants and waters as soon as you load seeds into it, so this is the day you load it. Load it before bed, because unfinished planting is not completed overnight. If the rebuild takes the whole day, pick the next day">First planting day <input id="startDay" type="number" min="1" max="28"></label>
             <label title="Gold you have for seeds and fertilizer at the start. Auto-plan keeps the start season within it. 0 = no limit">Starting gold <input id="startGold" type="number" min="0" step="100"></label>
+            <label title="Whole season: starting gold buys all of the start season's seeds and fertilizer up front, in bulk. First day only: it only has to buy the first planting on every sprinkler; replants and finishers are bought later from that season's harvest sales">for
+              <select id="startGoldFor"><option value="bulk">Whole season (bulk)</option><option value="firstDay">First day only</option></select></label>
           </span>
           <label title="Each season's profit (sales counted with a safety margin for random quality) has to pay for the next season's seeds and fertilizer. Auto-plan changes crops in either season until it does. Running for years: Winter pays for Spring. Fresh start: the last season pays for the yearly plan's start season"><input id="autoSelfFund" type="checkbox"> Each season pays for the next</label>
           <label title="Keep what is left over from good seasons as savings; a season whose profit doesn't cover the next one may use them, as long as savings never go below zero. Off: every season pays for the next on its own"><input id="autoCarry" type="checkbox"> Carry savings across seasons</label>
+          <label title="When gold can't pay for the whole season, skip 'Grow every crop' and the minimum yields that season, and plant whatever makes the most profit for the gold instead (often regrowing crops like Hot pepper, since their seeds are bought once). Later seasons, with more gold, grow the required crops again. Off: required crops are paid for first"><input id="autoRampUp" type="checkbox"> Build up gold first</label>
         </div>
         <p class="hint">Each group is a rectangle of one sprinkler type. Sprinklers are named by position: column letter + row number (B3 = 2nd column, 3rd row);
           with several groups the group number comes first (2-B3). SFH and fertilizer apply to every sprinkler; change single sprinklers in the details below.

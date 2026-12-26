@@ -296,6 +296,19 @@
       const filledAt = Object.keys(sp0).filter((k) => sp0[k]);
       check('fill from top center leaves far sprinklers empty', sp0.B1 && emptyAt.length && filledAt.every((k) => /^[BC][12]$/.test(k)), JSON.stringify(sp0));
       $('#autoFillFrom').value = 'corner'; fire($('#autoFillFrom'), 'change');
+      const rowOf = (re) => [...doc.querySelectorAll('.farm-costs tbody tr')].find((tr) => re.test(tr.querySelector('th').textContent.trim()));
+      const yearProfit = () => amount(rowOf(/^Profit$/).querySelectorAll('td')[4].textContent);
+      const emptySpring = () => [...doc.querySelectorAll('#farmList select[data-sp-field="cropId"][data-season="spring"]')].filter((el) => !el.value).length;
+      const bulkProfit = yearProfit(), bulkEmpty = emptySpring();
+      $('#startGoldFor').value = 'firstDay'; fire($('#startGoldFor'), 'change');
+      $('#btnAutoPlan').click();
+      check('first-day gold plants more sprinklers', amount(rowOf(/^Minimum on first day/).querySelectorAll('td')[0].textContent) <= 20000 && emptySpring() < bulkEmpty,
+        `${emptySpring()} vs ${bulkEmpty} ` + rowOf(/^Minimum on first day/).textContent);
+      $('#startGoldFor').value = 'bulk'; fire($('#startGoldFor'), 'change');
+      $('#autoRampUp').checked = true; fire($('#autoRampUp'), 'change');
+      $('#btnAutoPlan').click();
+      check('build up gold first earns more', yearProfit() > bulkProfit && /building up gold/.test($('#status').textContent), `${yearProfit()} vs ${bulkProfit} ${$('#status').textContent}`);
+      $('#autoRampUp').checked = false; fire($('#autoRampUp'), 'change');
       check('fresh start checks the yearly cadence', !!doc.querySelector('.fund-cadence'), '');
       $('#startMode').value = 'running'; fire($('#startMode'), 'change');
       $('#btnAutoPlan').click();
