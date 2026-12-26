@@ -117,7 +117,7 @@
     const t = D.SPRINKLERS.find((x) => x.id === type) || D.SPRINKLERS[2];
     return {
       id: newId(), name, type: t.id, tiles: t.tiles, sfh: true, g: '', x: 0, y: 0,
-      seasons: Object.fromEntries(D.SEASONS.map((s) => [s, { cropId: '', fertilizer: 'none', fillerId: '' }])),
+      seasons: Object.fromEntries(D.SEASONS.map((s) => [s, { cropId: '', fertilizer: 'none', fillerId: '', span: false }])),
     };
   }
 
@@ -136,6 +136,7 @@
       if (crop && crop.seasons.includes(s)) sp.seasons[s].cropId = v.cropId;
       if (D.FERTILIZERS.some((f) => f.id === v.fertilizer)) sp.seasons[s].fertilizer = v.fertilizer;
       if (D.CROPS_BY_ID[v.fillerId]) sp.seasons[s].fillerId = v.fillerId;
+      sp.seasons[s].span = v.span === true;
     }
     return sp;
   }
@@ -428,10 +429,16 @@
   const nextSeason = (season) => D.SEASONS[(D.SEASONS.indexOf(season) + 1) % 4];
   const prevSeason = (season) => D.SEASONS[(D.SEASONS.indexOf(season) + 3) % 4];
 
+  // Regrowing crops (Hot pepper) carry on into their next season. Single-harvest crops that also grow in
+  // the next season (e.g. Snowdrop, Winter -> Spring) only do so when `span` is set for that planting,
+  // so sprinklers otherwise keep the usual season cadence.
+  const maxSeasonsFor = (crop, season, span) => (crop.regrow || span ? seasonsLeft(season) : 1);
+  const canSpan = (crop, season) => !crop.regrow && C.lifeSeasons(crop, season, seasonsLeft(season)).length > 1;
+
   // Scores a crop started on the first day of `season`. Visits = days you must act: one SFH load per crop
   // (finisher seeds go in at the same time), or every plant/harvest day when tending by hand.
-  function candidate(crop, season, opts, sfh) {
-    const r = C.simulate(crop, Object.assign({ season, day: firstDay(season), maxSeasons: seasonsLeft(season) }, opts));
+  function candidate(crop, season, opts, sfh, span = false) {
+    const r = C.simulate(crop, Object.assign({ season, day: firstDay(season), maxSeasons: maxSeasonsFor(crop, season, span) }, opts));
     if (!r.harvestDays.length) return null;
     const filler = C.fillerOptions(r, allowedCrops(), opts)[0] || null;
     const gold = r.profit + (filler ? filler.r.profit : 0);
@@ -440,7 +447,17 @@
     const cost = r.cost + (filler ? filler.r.cost : 0);
     const goal = state.farm.auto.goal;
     const score = goal === 'labor' ? gold / visits : goal === 'roi' ? gold / Math.max(1, cost) : gold / r.seasons.length;
-    return { crop, r, filler, gold, visits, score };
+    return { crop, r, filler, gold, visits, score, span: span && r.seasons.length > 1 };
+  }
+
+  // A single-harvest crop is grown across into the next season only when it is needed (it can't mature in
+  // its own season, e.g. a late fresh start) or earns more gold per season that way.
+  function bestSpan(crop, season, opts, sfh) {
+    const one = candidate(crop, season, opts, sfh);
+    if (!canSpan(crop, season)) return one;
+    const two = candidate(crop, season, opts, sfh, true);
+    if (!one) return two;
+    return two && two.gold / two.r.seasons.length > one.gold + 1e-9 ? two : one;
   }
 
   // Expected produce per tile of a run in one season: [items, basic, bronze, silver, gold, osmium].
@@ -468,7 +485,7 @@
       .filter((c) => c.seasons.includes(season))
       .map((c) => {
         const vs = ferts.map((f) => {
-          const x = candidate(c, season, farmOpts(sp, f), sp.sfh);
+          const x = bestSpan(c, season, farmOpts(sp, f), sp.sfh);
           if (x) x.fert = f;
           return x;
         }).filter(Boolean);
@@ -500,7 +517,7 @@
     const mins = minsOf(a);
     const wantMin = mins.some(Boolean);
     const cover = a.coverAll || mode === 'even';
-    for (const sp of sps) for (const s of D.SEASONS) Object.assign(sp.seasons[s], { cropId: '', fillerId: '' });
+    for (const sp of sps) for (const s of D.SEASONS) Object.assign(sp.seasons[s], { cropId: '', fillerId: '', span: false });
     const order = new Map(sps.map((sp, i) => [sp.id, i]));
     const avgTiles = sps.reduce((t, sp) => t + sp.tiles, 0) / Math.max(1, sps.length);
     const busy = new Map(); // sprinkler id -> { seasons, cropId, pick } for carried crops
@@ -595,6 +612,7 @@
         cfg.cropId = p.crop.id;
         cfg.fertilizer = p.fert;
         cfg.fillerId = p.filler ? p.filler.crop.id : '';
+        cfg.span = !!p.span;
         busy.set(sp.id, { seasons: p.r.seasons.slice(1), cropId: p.crop.id, pick: p });
         addYield(p, sp.tiles);
       });
@@ -651,7 +669,7 @@
         continue;
       }
       const opts = farmOpts(sp, cfg.fertilizer);
-      carry = { start: season, cfg, opts, r: C.simulate(crop, Object.assign({ season, day: firstDay(season), maxSeasons: seasonsLeft(season) }, opts)) };
+      carry = { start: season, cfg, opts, r: C.simulate(crop, Object.assign({ season, day: firstDay(season), maxSeasons: maxSeasonsFor(crop, season, cfg.span) }, opts)) };
       rows.push(Object.assign({ season, kind: 'start' }, sliceRow(sp, carry, season)));
     }
     for (const row of rows) {
@@ -971,7 +989,10 @@
           const crops = options([['', '— empty —']], cfg.cropId) + cropOptions(row.season, cfg.cropId);
           const c = D.CROPS_BY_ID[cfg.cropId];
           const flags = c && !C.rankAllows(c.rank, state.settings.rank) ? `<span class="badge warn">needs rank ${c.rank}</span>` : '';
-          crop = `<select data-sp-field="cropId" data-season="${row.season}">${crops}</select>${flags}`;
+          const span = c && canSpan(c, row.season)
+            ? `<label class="hint span-opt" title="Keep replanting into ${cap(nextSeason(row.season))} instead of stopping at day 28. Useful when it can't mature in time this season; it holds the sprinkler through ${cap(nextSeason(row.season))}"><input type="checkbox" data-sp-field="span" data-season="${row.season}"${cfg.span ? ' checked' : ''}> grow into ${cap(nextSeason(row.season))}</label>`
+            : '';
+          crop = `<select data-sp-field="cropId" data-season="${row.season}">${crops}</select>${flags}${span}`;
           fert = `<select data-sp-field="fertilizer" data-season="${row.season}">${fertOptions(cfg.fertilizer, sp.sfh)}</select>`;
         }
         const harvest = row.kind === 'empty' ? '' : `${row.part.harvests}${row.days.length ? ` <span class="days">day ${row.days.join(', ')}</span>` : ''}`;
@@ -1176,6 +1197,7 @@
     cfg.cropId = best.crop.id;
     cfg.fertilizer = best.fert;
     cfg.fillerId = best.filler ? best.filler.crop.id : '';
+    cfg.span = !!best.span;
     return best;
   }
 
@@ -1317,10 +1339,11 @@ $('#farmMap').addEventListener('click', (e) => {
         sp.tiles = D.SPRINKLERS.find((x) => x.id === t.value).tiles;
       } else if (field === 'tiles') sp.tiles = clampInt(t.value, 1, 80, sp.tiles);
       else if (field === 'sfh') sp.sfh = t.checked;
+      else if (field === 'span') sp.seasons[t.dataset.season].span = t.checked;
       else {
         const cfg = sp.seasons[t.dataset.season];
         cfg[field] = t.value;
-        if (field === 'cropId') cfg.fillerId = '';
+        if (field === 'cropId') { cfg.fillerId = ''; cfg.span = false; }
       }
       persist();
       renderFarm();
@@ -1338,7 +1361,7 @@ $('#farmMap').addEventListener('click', (e) => {
         for (const s of planOrder()) {
           if (covered.includes(s)) continue;
           const best = applyBest(sp, s);
-          covered = best ? C.lifeSeasons(best.crop, s, seasonsLeft(s)) : [];
+          covered = best ? best.r.seasons : [];
         }
         setStatus(`${sp.name}: best crops picked`);
       } else return;

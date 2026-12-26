@@ -9,12 +9,11 @@
   }
 
   // Consecutive seasons the crop survives when planted in `season` (wraps winter -> spring).
-  // Single-harvest crops always end in their planting season: carrying one over gains at most one
-  // harvest and would block the next season's crop. maxSeasons caps the count.
+  // maxSeasons caps the count (the planner keeps single-harvest crops to one season unless asked).
   function lifeSeasons(crop, season, maxSeasons) {
     if (!crop.seasons.includes(season)) return [];
     const out = [season];
-    const max = crop.regrow ? Math.min(maxSeasons || D.SEASONS.length, D.SEASONS.length) : 1;
+    const max = Math.min(maxSeasons || D.SEASONS.length, D.SEASONS.length);
     let i = D.SEASONS.indexOf(season);
     while (out.length < max) {
       i = (i + 1) % D.SEASONS.length;

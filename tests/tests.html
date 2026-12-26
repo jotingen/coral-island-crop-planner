@@ -43,8 +43,9 @@
       check('hot pepper summer harvests 8..56 every 3', hp.harvestDays.length === 17 && hp.harvests[16].season === 'fall' && hp.harvests[16].day === 28, JSON.stringify(hp.harvests.slice(-1)));
       check('hot pepper planted in fall ends in fall', sim('hot-pepper', 'fall', 1).harvestDays.length === 7, '');
       const sd = sim('snowdrop', 'winter', 20);
-      check('single-harvest crops end in their planting season', sd.seasons.join() === 'winter' && !sd.harvestDays.length
-        && ['radish', 'lily', 'cotton'].every((id) => sim(id, D.CROPS_BY_ID[id].seasons[0], 1).seasons.length === 1), JSON.stringify(sd.seasons));
+      check('snowdrop wraps winter -> spring', sd.seasons.join() === 'winter,spring' && sd.harvests[0].season === 'spring' && sd.harvests[0].day === 4, JSON.stringify(sd.harvests));
+      check('maxSeasons 1 keeps a single-harvest crop in its season', sim('snowdrop', 'winter', 20, { maxSeasons: 1 }).seasons.join() === 'winter'
+        && ['radish', 'lily', 'cotton'].every((id) => sim(id, D.CROPS_BY_ID[id].seasons[0], 1, { maxSeasons: 1 }).seasons.length === 1), '');
       check('cotton plantable in fall', sim('cotton', 'fall', 1).plantable, '');
       check('crop not plantable out of season', !sim('potato', 'summer', 1).plantable, '');
 
