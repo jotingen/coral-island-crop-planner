@@ -150,12 +150,15 @@ table.data.farm tr.before td { color: var(--muted); }
 #startWhen[hidden] { display: none; }
 .shop-controls { margin: 6px 0; }
 .shop-table td { vertical-align: top; }
+.shop-table tr.day-first td { border-top: 2px solid var(--line); }
+.shop-table td.day-cell { border-bottom: 2px solid var(--line); }
+.shop-table tr.day-total td { font-size: 13px; }
+.shop-table tbody tr td { padding-top: 2px; padding-bottom: 2px; }
 .shop .guide-grid { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); }
 .shop .guide-season { min-width: 0; overflow-x: auto; }
-.shop-table td:nth-child(2) { white-space: normal; }
+.shop-table td.left:not(.day-cell) { white-space: normal; }
 .shop-table th:nth-child(2) { text-align: left; }
 .shop-table th:nth-child(3), .shop-table th:nth-child(4) { white-space: normal; width: 1%; }
-.shop-table .order { margin-top: 4px; padding-top: 4px; border-top: 1px dashed #ccc; }
 .nowrap { white-space: nowrap; }
 .guide-season ul { list-style: none; margin: 0; padding: 0; }
 .guide-season li { padding: 4px 0; border-top: 1px dashed var(--line); font-size: 13.5px; }

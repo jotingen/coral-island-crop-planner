@@ -770,28 +770,38 @@
         t.items.set(n.key, it);
       }
       const seasonTotal = needs.filter((x) => x.season === season).reduce((a, n) => a + n.qty * n.unit, 0);
-      let left = seasonTotal;
-      const rowsHtml = [...trips.entries()].sort((a, b) => a[0] - b[0]).map(([day, t]) => {
-        const items = [...t.items.values()].sort((a, b) => b.cost - a.cost);
-        const total = items.reduce((a, it) => a + it.cost, 0);
-        const rest = left;
-        left -= total;
-        const ahead = [...t.forDays].sort((a, b) => a - b).map((d) => `day ${d} (${closedReason(season, d)})`);
-        const note = ahead.length ? `<div class="hint">Includes what you need on ${ahead.join(', ')}; the shop is closed then.</div>` : '';
-        const line = (it) => `${it.qty.toLocaleString()} ${esc(it.label)} <span class="hint">(${money(it.cost)})</span>`;
-        let list = items.map(line).join('<br>');
-        if (shop.computer && items.length > ORDER_MAX_TYPES) {
-          const orders = [];
-          for (let i = 0; i < items.length; i += ORDER_MAX_TYPES) orders.push(items.slice(i, i + ORDER_MAX_TYPES));
-          list = `<div class="hint">${items.length} item types: an online order holds up to ${ORDER_MAX_TYPES}, so place ${orders.length} orders.</div>` +
-            orders.map((o, i) => `<div class="order"><b>Order ${i + 1}</b><br>${o.map(line).join('<br>')}</div>`).join('');
+      const sorted = [...trips.entries()].sort((a, b) => a[0] - b[0]);
+      const cell = (it) => (it ? `${it.qty.toLocaleString()} <span class="hint">(${money(it.cost)})</span>` : '');
+      const ordersHint = (n) => (shop.computer && n > ORDER_MAX_TYPES ? `${n} item types: an online order holds up to ${ORDER_MAX_TYPES}, so place ${Math.ceil(n / ORDER_MAX_TYPES)} orders.` : '');
+      const rowsHtml = sorted.map(([day, t], i) => {
+        // Bulk = this day's items plus everything bought on later days this season.
+        const bulk = new Map();
+        for (const [, later] of sorted.slice(i)) {
+          for (const [k, it] of later.items) {
+            const b = bulk.get(k) || { label: it.label, qty: 0, cost: 0 };
+            b.qty += it.qty;
+            b.cost += it.cost;
+            bulk.set(k, b);
+          }
         }
-        return `<tr><td class="left nowrap"><b>Day ${day}</b> ${weekday(day)}</td>
-          <td class="left">${list}${note}</td>
-          <td><strong>${money(total)}</strong></td><td>${money(rest)}</td></tr>`;
+        const keys = [...bulk.keys()].sort((a, b) => bulk.get(b).cost - bulk.get(a).cost);
+        const total = [...t.items.values()].reduce((a, it) => a + it.cost, 0);
+        const rest = [...bulk.values()].reduce((a, it) => a + it.cost, 0);
+        const ahead = [...t.forDays].sort((a, b) => a - b).map((d) => `day ${d} (${closedReason(season, d)})`);
+        const notes = [
+          ahead.length ? `Includes what you need on ${ahead.join(', ')}; the shop is closed then.` : '',
+          ordersHint(t.items.size) && `This day: ${ordersHint(t.items.size)}`,
+          ordersHint(keys.length) && `Bulk: ${ordersHint(keys.length)}`,
+        ].filter((x) => x);
+        const span = keys.length + 1 + (notes.length ? 1 : 0);
+        const itemRows = keys.map((k, j) => `<tr class="${j === 0 ? 'day-first' : ''}">${j === 0 ? `<td class="left nowrap day-cell" rowspan="${span}"><b>Day ${day}</b> ${weekday(day)}</td>` : ''}
+          <td class="left">${esc(bulk.get(k).label)}</td><td>${cell(t.items.get(k))}</td><td>${cell(bulk.get(k))}</td></tr>`).join('');
+        const totalRow = `<tr class="day-total"><td class="left">Gold</td><td><strong>${money(total)}</strong></td><td><strong>${money(rest)}</strong></td></tr>`;
+        const noteRow = notes.length ? `<tr><td colspan="3" class="left hint">${notes.join('<br>')}</td></tr>` : '';
+        return itemRows + totalRow + noteRow;
       }).join('');
       const body = rowsHtml
-        ? `<table class="data shop-table"><thead><tr><th class="left">Buy on</th><th class="left">Items</th><th title="Gold for just what this day needs">This day</th><th title="Gold to buy everything still needed this season in one go on this day, including this day's items. With an SFH you can load it all into the slots then">Bulk: rest of season</th></tr></thead><tbody>${rowsHtml}</tbody></table>`
+        ? `<table class="data shop-table"><thead><tr><th class="left">Buy on</th><th class="left">Item</th><th title="What to buy on this day: count (gold)">This day</th><th title="Everything still needed this season, bought in one go on this day, including this day's items: count (gold). With an SFH you can load it all into the slots then">Bulk: rest of season</th></tr></thead><tbody>${rowsHtml}</tbody></table>`
         : '<p class="hint">Nothing to buy</p>';
       return `<div class="guide-season"><h4>${cap(season)}</h4><div class="g-cost">Season shopping total: <b>${money(seasonTotal)}</b></div>${body}</div>`;
       }).join('');

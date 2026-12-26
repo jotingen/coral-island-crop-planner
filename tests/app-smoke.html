@@ -194,12 +194,22 @@
       check('setup and total cost rows', /Setup on first day/.test($('#farmSummary').textContent) && /Total cost/.test($('#farmSummary').textContent), '');
       const minM = /The minimum is ([\d,]+)\. That pays for the first planting on every sprinkler; buy the rest by day (\d+)/.exec($('#farmSummary').textContent);
       check('minimum first-day gold is one planting', minM && +minM[1].replace(/,/g, '') > 0 && +minM[1].replace(/,/g, '') < 13200 && +minM[2] > 1 && /Minimum on first day/.test($('#farmSummary').textContent), $('#farmSummary').textContent.slice(0, 300));
-      const shopRows = (season) => [...[...doc.querySelectorAll('#farmShop .guide-season')].find((c) => c.querySelector('h4').textContent === season).querySelectorAll('tbody tr')]
-        .map((tr) => ({ day: tr.children[0].textContent.trim(), items: tr.children[1].textContent, today: tr.children[2].textContent.trim(), bulk: tr.children[3].textContent.trim() }));
+      // Group the shop table into days: { day, items: { label: [today, bulk] }, today, bulk } (gold totals).
+      const shopRows = (season) => {
+        const out = [];
+        const trs = [...[...doc.querySelectorAll('#farmShop .guide-season')].find((c) => c.querySelector('h4').textContent === season).querySelectorAll('tbody tr')];
+        for (const tr of trs) {
+          const tds = [...tr.children].map((td) => td.textContent.replace(/\s+/g, ' ').trim());
+          if (tr.querySelector('.day-cell')) out.push({ day: tds.shift(), items: {} });
+          const g = out[out.length - 1];
+          if (tr.classList.contains('day-total')) { g.today = tds[1]; g.bulk = tds[2]; } else if (tds.length === 3) g.items[tds[0]] = [tds[1], tds[2]];
+        }
+        return out;
+      };
       const sr = shopRows('Spring');
       const num = (s) => +s.replace(/,/g, '');
-      check('shop: day 1 buys first planting, bulk column is the whole season', sr[0].day === 'Day 1 Mon' && /80 Cauliflower seeds/.test(sr[0].items) && sr[0].today === (minM && minM[1]) && sr[0].bulk === '13,200', JSON.stringify(sr[0]));
-      check('shop: bulk column counts down and includes the day', sr.every((r, i) => i === 0 || num(r.bulk) === num(sr[i - 1].bulk) - num(sr[i - 1].today)) && sr[sr.length - 1].bulk === sr[sr.length - 1].today && /Potato seeds/.test(sr[sr.length - 1].items) && sr[1].day.startsWith(`Day ${minM && minM[2]} `), JSON.stringify(sr));
+      check('shop: day 1 buys first planting, bulk column is the whole season', sr[0].day === 'Day 1 Mon' && sr[0].items['Cauliflower seeds'][0] === `80 (${minM && minM[1]})` && sr[0].items['Cauliflower seeds'][1] === '160 (11,200)' && sr[0].items['Potato seeds'][0] === '' && sr[0].items['Potato seeds'][1] === '80 (2,000)' && sr[0].today === (minM && minM[1]) && sr[0].bulk === '13,200', JSON.stringify(sr[0]));
+      check('shop: bulk column counts down and includes the day', sr.every((r, i) => i === 0 || num(r.bulk) === num(sr[i - 1].bulk) - num(sr[i - 1].today)) && sr[sr.length - 1].bulk === sr[sr.length - 1].today && sr[sr.length - 1].items['Potato seeds'] && sr[1].day.startsWith(`Day ${minM && minM[2]} `), JSON.stringify(sr));
       $('#startMode').value = 'fresh'; fire($('#startMode'), 'change');
       $('#startSeason').value = 'summer'; fire($('#startSeason'), 'change');
       $('#startDay').value = '3'; fire($('#startDay'), 'change');
@@ -218,9 +228,9 @@
       $('#autoGoal').value = 'labor'; fire($('#autoGoal'), 'change');
       $('#btnAutoPlan').click();
       $('#shopComputer').checked = true; fire($('#shopComputer'), 'change');
-      check('online orders split above 20 item types', /place 2 orders/.test(shopCard('Fall')) && /Order 2/.test(shopCard('Fall')), shopCard('Fall').slice(0, 200));
+      check('online orders split above 20 item types', /place 2 orders/.test(shopCard('Fall')), shopCard('Fall').slice(0, 200));
       $('#shopComputer').checked = false; fire($('#shopComputer'), 'change');
-      check('no order split when shopping in person', !/Order 2/.test(shopCard('Fall')), '');
+      check('no order split when shopping in person', !/place 2 orders/.test(shopCard('Fall')), '');
       $('#setRank').value = rank0; fire($('#setRank'), 'change');
       check('start settings autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.start.day === 3, '');
       autoBuild(2, 1, true);
