@@ -193,6 +193,8 @@
       check('first-day gold shown', /Gold needed on Spring day 1: 13,200/.test($('#farmSummary').textContent), $('#farmSummary').textContent.slice(0, 120));
       check('setup and total cost rows', /Setup on first day/.test($('#farmSummary').textContent) && /Total cost/.test($('#farmSummary').textContent), '');
       check('shopping plan buys SFH load on day 1', /Day 1 Mon\s*160 Cauliflower seeds.*80 Potato seeds[^]*13,200/.test(shopCard('Spring')), shopCard('Spring').slice(0, 160));
+      const minM = /The minimum is ([\d,]+)\. That pays for the first planting on every sprinkler; buy the rest by day (\d+)/.exec($('#farmSummary').textContent);
+      check('minimum first-day gold is one planting', minM && +minM[1].replace(/,/g, '') > 0 && +minM[1].replace(/,/g, '') < 13200 && +minM[2] > 1 && /Minimum on first day/.test($('#farmSummary').textContent) && /Low on gold\?/.test(shopCard('Spring')), $('#farmSummary').textContent.slice(0, 300));
       $('#startMode').value = 'fresh'; fire($('#startMode'), 'change');
       $('#startSeason').value = 'summer'; fire($('#startSeason'), 'change');
       $('#startDay').value = '3'; fire($('#startDay'), 'change');

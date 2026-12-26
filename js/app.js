@@ -517,8 +517,26 @@
       carry = { start: season, cfg, opts, r: C.simulate(crop, Object.assign({ season, day: firstDay(season) }, opts)) };
       rows.push(Object.assign({ season, kind: 'start' }, sliceRow(sp, carry, season)));
     }
-    for (const row of rows) row.setup = row.kind === 'start' ? setupCost(sp, row, rows) : 0;
+    for (const row of rows) {
+      row.setup = row.kind === 'start' ? setupCost(sp, row, rows) : 0;
+      if (row.kind === 'start') Object.assign(row, firstPlanting(sp, row, rows));
+    }
     return rows;
+  }
+
+  // Cheapest way to get started: seeds and fertilizer for the first planting only. The rest (replants,
+  // finisher) can be bought before it is needed; nextBuy is the earliest such day in the same season.
+  function firstPlanting(sp, row, rows) {
+    const { r } = row.carry;
+    if (!r.plantDays.length) return { minSetup: 0, nextBuy: null };
+    const fert = r.fertilizer.kind !== 'none' ? r.fertilizer.cost : 0;
+    const days = [];
+    if (r.plantDays.length > 1) days.push(C.toSeasonDay(r.seasons, r.plantDays[1]));
+    const last = rows.find((x) => x.carry === row.carry && x.isLast);
+    const f = last && last.filler;
+    if (f && f.r.plantDays.length) days.push(C.toSeasonDay(f.r.seasons, f.r.plantDays[0]));
+    const same = days.filter((d) => d.season === row.season).map((d) => d.day);
+    return { minSetup: (r.crop.seed + fert) * sp.tiles, nextBuy: same.length ? Math.min(...same) : null };
   }
 
   function sliceRow(sp, carry, season) {
@@ -780,7 +798,9 @@
       const body = rowsHtml
         ? `<table class="data shop-table"><thead><tr><th class="left">Buy on</th><th class="left">Items</th><th>Gold</th></tr></thead><tbody>${rowsHtml}</tbody></table>`
         : '<p class="hint">Nothing to buy</p>';
-      return `<div class="guide-season"><h4>${cap(season)}</h4><div class="g-cost">Season shopping total: <b>${money(seasonTotal)}</b></div>${body}</div>`;
+      const minG = all.reduce((a, { rows }) => a + (rows.find((r) => r.season === season).minSetup || 0), 0);
+      const minNote = minG && minG < seasonTotal ? `<div class="hint">Low on gold? The first planting on every sprinkler costs ${money(minG)} on day ${firstDay(season)}. Buy the rest before it's needed.</div>` : '';
+      return `<div class="guide-season"><h4>${cap(season)}</h4><div class="g-cost">Season shopping total: <b>${money(seasonTotal)}</b></div>${minNote}${body}</div>`;
     }).join('');
     const closedTip = Object.entries(FESTIVAL_DAYS).map(([s, d]) => `${cap(s)} ${d.join(', ')}`).join('; ');
     return `<details class="guide shop"${shopOpenDetails ? ' open' : ''}><summary>Shopping plan: what to buy each day</summary>
@@ -852,15 +872,22 @@
     const year = D.SEASONS.reduce((a, s) => a + totals[s], 0);
     const sum = (season, key) => all.reduce((a, { rows }) => a + (rows.find((r) => r.season === season)[key] || 0), 0);
     const setup = Object.fromEntries(D.SEASONS.map((s) => [s, sum(s, 'setup')]));
+    const minSetup = Object.fromEntries(D.SEASONS.map((s) => [s, sum(s, 'minSetup')]));
+    const nextBuy = Object.fromEntries(D.SEASONS.map((s) => {
+      const d = all.map(({ rows }) => rows.find((r) => r.season === s).nextBuy).filter((x) => x);
+      return [s, d.length ? Math.min(...d) : null];
+    }));
     const spend = Object.fromEntries(D.SEASONS.map((s) => [s, sum(s, 'cost')]));
     const yearOf = (m) => D.SEASONS.reduce((a, s) => a + m[s], 0);
     const first = D.SEASONS.find(isActive);
     const cells = (m, fmt) => D.SEASONS.map((s) => (isActive(s) ? fmt(s, m[s]) : '<td class="hint">—</td>')).join('');
     $('#farmSummary').innerHTML = sps.length
-      ? `<p class="first-day">${sps.length} sprinklers, ${tiles} tiles. <b>Gold needed on ${cap(first)} day ${firstDay(first)}${freshStart() ? ' (your start)' : ''}: ${money(setup[first])}</b></p>
+      ? `<p class="first-day">${sps.length} sprinklers, ${tiles} tiles. <b>Gold needed on ${cap(first)} day ${firstDay(first)}${freshStart() ? ' (your start)' : ''}: ${money(setup[first])}</b>
+          ${minSetup[first] < setup[first] ? `<br>Low on gold? The minimum is <b>${money(minSetup[first])}</b>. That pays for the first planting on every sprinkler; buy the rest${nextBuy[first] ? ` by day ${nextBuy[first]}, when the first replant or finisher is due` : ' later'}.` : ''}</p>
         <table class="data narrow farm-costs"><thead><tr><th></th>${D.SEASONS.map((s) => `<th>${cap(s)}</th>`).join('')}<th>Year</th></tr></thead>
         <tbody>
           <tr><th class="left" title="Seeds and fertilizer bought on the first day of the season. With an SFH that is everything loaded into its slots for the crop, including the finisher">Setup on first day</th>${cells(setup, (s, v) => `<td>${money(v)}<div class="hint">day ${firstDay(s)}</div></td>`)}<td>${money(yearOf(setup))}</td></tr>
+          <tr><th class="left" title="Only the seeds and fertilizer for the first planting on every sprinkler. Load the SFH with just that, then top it up before the next replant or finisher">Minimum on first day</th>${cells(minSetup, (s, v) => `<td>${money(v)}${nextBuy[s] ? `<div class="hint">rest by day ${nextBuy[s]}</div>` : ''}</td>`)}<td>${money(yearOf(minSetup))}</td></tr>
           <tr><th class="left" title="All seeds and fertilizer used during the season (main crop replants and finishers included)">Total cost</th>${cells(spend, (s, v) => `<td>${money(v)}</td>`)}<td><strong>${money(yearOf(spend))}</strong></td></tr>
           <tr><th class="left">Profit</th>${cells(totals, (s, v) => `<td class="${signClass(v)}">${money(v)}</td>`)}<td class="${signClass(year)}"><strong>${money(year)}</strong></td></tr>
         </tbody></table>`
