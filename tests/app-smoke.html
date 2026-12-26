@@ -234,7 +234,13 @@
       $('#setRank').value = rank0; fire($('#setRank'), 'change');
       check('start settings autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.start.day === 3, '');
       autoBuild(2, 1, true);
-      check('auto-plan reports too few sprinklers', /left out/.test($('#status').textContent), $('#status').textContent);
+      check('auto-plan reports too few sprinklers', /you need at least 6 sprinklers \(you have 2\)/.test($('#status').textContent), $('#status').textContent);
+      autoBuild(3, 2, true);
+      check('minimum sprinklers grow every crop', /Plan built for 6 sprinklers/.test($('#status').textContent), $('#status').textContent);
+      for (const [c, r] of [[7, 1], [4, 2], [3, 3]]) {
+        autoBuild(c, r, true);
+        check(`carry-over leaves room with ${c * r} sprinklers`, /Plan built for/.test($('#status').textContent), $('#status').textContent);
+      }
 
       // Older saves without grid positions are laid out in a near-square grid.
       const legacy = { app: 'coral-island-crop-planner', version: 1, name: 'Old', farm: { sprinklers: [1, 2, 3, 4, 5].map(() => ({ type: 'II', tiles: 24, seasons: { spring: { cropId: 'potato' } } })) } };

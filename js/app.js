@@ -457,21 +457,23 @@
   // Fills crops into the grid. Each season: every crop not already growing gets one sprinkler
   // (weakest crops on the smallest sprinklers, then from the far corner backwards, so the best
   // crop forms one block from A1), and all other free sprinklers get the best crop.
-  // Multi-season crops block later seasons.
-  function autoPlan() {
+  // Multi-season crops block later seasons. When every crop must be grown, the filler crop for the
+  // free sprinklers is the best one whose carry-over still leaves room for every crop of later seasons.
+  function autoPlan(sps = state.farm.sprinklers) {
     const a = state.farm.auto;
-    const sps = state.farm.sprinklers;
     for (const sp of sps) for (const s of D.SEASONS) Object.assign(sp.seasons[s], { cropId: '', fillerId: '' });
     const order = new Map(sps.map((sp, i) => [sp.id, i]));
     const busy = new Map(); // sprinkler id -> { seasons, cropId } for carried crops
     const skipped = {};
+    const candsBy = {};
+    for (const season of D.SEASONS) candsBy[season] = isActive(season) ? candidates({ tiles: 1, sfh: a.sfh }, season, a.fertilizer) : [];
     for (const season of D.SEASONS) {
       skipped[season] = [];
       if (!isActive(season)) continue;
       const carried = sps.filter((sp) => busy.has(sp.id) && busy.get(sp.id).seasons.includes(season));
       const growing = new Set(carried.map((sp) => busy.get(sp.id).cropId));
       const free = sps.filter((sp) => !carried.includes(sp)).sort((p, q) => p.tiles - q.tiles || order.get(q.id) - order.get(p.id));
-      const cands = candidates({ tiles: 1, sfh: a.sfh }, season, a.fertilizer);
+      const cands = candsBy[season];
       free.forEach((sp) => busy.delete(sp.id));
       if (!cands.length || !free.length) continue;
       let must = a.coverAll ? cands.filter((x) => !growing.has(x.crop.id)) : [];
@@ -479,7 +481,26 @@
         skipped[season] = must.slice(free.length).map((x) => x.crop.name);
         must = must.slice(0, free.length);
       }
-      const picks = must.concat(Array(free.length - must.length).fill(cands[0]));
+      const picks = must.slice();
+      // Sprinklers (and distinct crops) already committed to each later season.
+      const later = D.SEASONS.slice(D.SEASONS.indexOf(season) + 1);
+      const load = Object.fromEntries(later.map((s) => [s, { n: 0, crops: new Set() }]));
+      const commit = (seasons, cropId) => {
+        for (const s of seasons) if (load[s]) { load[s].n++; load[s].crops.add(cropId); }
+      };
+      for (const sp of sps) if (busy.has(sp.id)) commit(busy.get(sp.id).seasons, busy.get(sp.id).cropId);
+      for (const p of picks) commit(p.r.seasons.slice(1), p.crop.id);
+      const fits = (x) => x.r.seasons.slice(1).every((s) => {
+        if (!load[s]) return true;
+        const crops = new Set(load[s].crops).add(x.crop.id);
+        const need = candsBy[s].filter((c) => !crops.has(c.crop.id)).length;
+        return load[s].n + 1 + need <= sps.length;
+      });
+      while (picks.length < free.length) {
+        const x = !a.coverAll ? cands[0] : cands.find(fits) || cands.find((c) => c.r.seasons.length === 1) || cands[0];
+        picks.push(x);
+        commit(x.r.seasons.slice(1), x.crop.id);
+      }
       picks.sort((x, y) => x.score - y.score);
       free.forEach((sp, i) => {
         const p = picks[i];
@@ -490,6 +511,16 @@
       });
     }
     return { skipped };
+  }
+
+  // Fewest sprinklers that let auto-plan grow every crop each season (dry run on blank sprinklers).
+  function minSprinklers(limit = 300) {
+    const blank = (i) => ({ id: `min${i}`, tiles: 1, seasons: Object.fromEntries(D.SEASONS.map((s) => [s, {}])) });
+    for (let n = 1; n <= limit; n++) {
+      const { skipped } = autoPlan(Array.from({ length: n }, (_, i) => blank(i)));
+      if (D.SEASONS.every((s) => !skipped[s].length)) return n;
+    }
+    return null;
   }
 
   // One row per season: 'start' (crop planted this season), 'cont' (multi-season crop carried
@@ -1076,8 +1107,9 @@ $('#startDay').addEventListener('change', () => { farm().start.day = clampInt($(
   if (planned(farm().sprinklers).length && !confirm('Replace the crops on every sprinkler with a new plan?')) return;
   const { skipped } = autoPlan();
   changed();
-      const short = D.SEASONS.filter((s) => skipped[s].length).map((s) => `${cap(s)}: ${skipped[s].length}`);
-  setStatus(short.length ? `Plan built. Not enough sprinklers to grow every crop (${short.join(', ')} left out)` : `Plan built for ${farm().sprinklers.length} sprinklers`, !!short.length);
+      const short = D.SEASONS.filter((s) => skipped[s].length).map((s) => `${cap(s)}: ${skipped[s].join(', ')}`);
+  const need = short.length ? minSprinklers() : 0;
+  setStatus(short.length ? `Plan built. Not enough sprinklers to grow every crop each season in any combination: you need at least ${need} sprinklers (you have ${farm().sprinklers.length}). Left out: ${short.join('; ')}` : `Plan built for ${farm().sprinklers.length} sprinklers`, !!short.length);
     });
     $('#farmGuide').addEventListener('toggle', (e) => { guideOpen = e.target.open; }, true);
     $('#farmShop').addEventListener('toggle', (e) => { if (e.target.matches('details')) shopOpenDetails = e.target.open; }, true);
