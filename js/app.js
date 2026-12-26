@@ -1477,7 +1477,7 @@
       });
       const t = D.SPRINKLERS.find((x) => x.id === grp.type);
       const title = groups.length > 1 ? `<h4 class="m-group">Group ${gi + 1}: ${grp.cols}×${grp.rows} ${esc(t.name)}</h4>` : '';
-      return `<div class="map-group">${title}<div class="map-wrap"><div class="farm-map" style="grid-template-columns: 22px repeat(${grp.cols}, minmax(170px, 250px))">${cells.join('')}</div></div></div>`;
+      return `<div class="map-group">${title}<div class="map-wrap"><div class="farm-map" style="--cols: ${grp.cols}">${cells.join('')}</div></div></div>`;
     }).join('');
     return `<div class="map-bar"><strong>Farm map</strong> ${tabs}<span class="hint">Click a sprinkler to edit it. SFH slots are listed left to right.</span></div>${grids}`;
   }
@@ -1492,14 +1492,15 @@
       const sps = state.farm.sprinklers.filter((sp) => sp.g === grp.id);
       const n = sps.filter((sp) => sp.sfh).length;
       if (!n) return '';
-      return `<span class="hint skill-note">${n === sps.length ? 'Auto SFH' : `${n} of ${sps.length} use Auto SFH`}: Quality Crop skill doesn't apply to SFH harvests${n === sps.length ? ' here' : ' on those'}.</span>`;
+      return `<span class="hint skill-note">${n === sps.length ? 'Auto SFH' : `${n} of ${sps.length} use Auto SFH`}: Quality Crop skill doesn't apply${n === sps.length ? '' : ' to those'}.</span>`;
     };
     $('#farmGroups').innerHTML = groups.map((grp, gi) => `<div class="controls group-row" data-group="${esc(grp.id)}">
         <strong class="group-label">Group ${gi + 1}</strong>
-        <label title="Sprinklers across (columns A, B, C…)">Columns <input data-group-field="cols" type="number" min="1" max="${GRID_MAX}" value="${grp.cols}"></label>
-        <label title="Sprinklers down (rows 1, 2, 3…)">Rows <input data-group-field="rows" type="number" min="1" max="${GRID_MAX}" value="${grp.rows}"></label>
-        <label>Type <select data-group-field="type">${options(types, grp.type)}</select></label>
-        ${groups.length > 1 ? `<button type="button" class="ghost small" data-group-remove title="Remove this group">Remove</button>` : ''}
+        <span class="group-size"><input data-group-field="cols" type="number" min="1" max="${GRID_MAX}" value="${grp.cols}" aria-label="Columns" title="Sprinklers across (columns A, B, C…)">
+        <span aria-hidden="true">&times;</span>
+        <input data-group-field="rows" type="number" min="1" max="${GRID_MAX}" value="${grp.rows}" aria-label="Rows" title="Sprinklers down (rows 1, 2, 3…)"></span>
+        <select data-group-field="type" aria-label="Sprinkler type">${options(types, grp.type)}</select>
+        ${groups.length > 1 ? `<button type="button" class="ghost small" data-group-remove title="Remove this group" aria-label="Remove group ${gi + 1}">&times;</button>` : ''}
         ${skillNote(grp)}
       </div>`).join('');
     $('#btnAddGroup').disabled = groups.length >= GROUP_MAX;

@@ -8,28 +8,36 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>🌺 Coral Island Crop Planner</h1>
+    <h1><span class="logo" aria-hidden="true">🌺</span> Coral Island Crop Planner</h1>
     <div class="savebar">
-      <label title="One saved farm per game, for example each save file you play">Farm name <input id="farmName" type="text" maxlength="60"></label>
-      <button id="btnSave" type="button">Save</button>
-      <select id="savedFarms" aria-label="Saved farms"></select>
-      <button id="btnLoad" type="button">Load</button>
-      <button id="btnDelete" type="button">Delete</button>
-      <button id="btnNew" type="button" title="Start a new farm with default settings">New</button>
-      <span class="sep"></span>
-      <button id="btnExport" type="button" title="Download this farm as a file">Export file</button>
-      <label class="button" title="Load a farm from an exported file">Import file<input id="fileImport" type="file" accept=".json,application/json" hidden></label>
+      <div class="btn-group">
+        <label class="field-inline" title="One saved farm per game, for example each save file you play"><span class="sr-only">Farm name</span><input id="farmName" type="text" maxlength="60" placeholder="Farm name" aria-label="Farm name"></label>
+        <button id="btnSave" type="button">Save</button>
+      </div>
+      <div class="btn-group">
+        <select id="savedFarms" aria-label="Saved farms"></select>
+        <button id="btnLoad" type="button" class="soft">Load</button>
+        <button id="btnDelete" type="button" class="soft">Delete</button>
+      </div>
+      <div class="btn-group">
+        <button id="btnNew" type="button" class="soft" title="Start a new farm with default settings">New</button>
+        <button id="btnExport" type="button" class="soft" title="Download this farm as a file">Export</button>
+        <label class="button soft" title="Load a farm from an exported file">Import<input id="fileImport" type="file" accept=".json,application/json" hidden></label>
+      </div>
     </div>
     <div id="status" role="status" aria-live="polite"></div>
   </header>
 
-  <section class="panel settings">
-    <label>Town rank <select id="setRank"></select></label>
-    <label>Seed upgrade (Ling's Lab) <select id="setSeedUpgrade"></select></label>
-    <label title="Single-harvest crops are replanted on harvest day while they can still mature"><input id="setReplant" type="checkbox"> Replant after harvest</label>
-    <label title="Off = one fertilizer per tile lasts through replants"><input id="setReapply" type="checkbox"> Re-apply fertilizer on replant</label>
-    <label title="Farming skill Quality Crop: 10% chance to harvest one quality tier higher. It only works when you harvest by hand; Auto SFH harvests don't trigger it"><input id="setQualitySkill" type="checkbox"> Quality Crop skill</label>
-    <label title="How many times a day you load each artisan machine, for the processing stations count. A job finishing between loads waits for the next one">Machine loads/day <input id="setRefills" type="number" min="1" max="24" step="1"></label>
+  <section class="panel settings" aria-label="Game settings">
+    <span class="panel-title">Game</span>
+    <label class="field">Town rank <select id="setRank"></select></label>
+    <label class="field">Seed upgrade (Ling's Lab) <select id="setSeedUpgrade"></select></label>
+    <label class="field" title="How many times a day you load each artisan machine, for the processing stations count. A job finishing between loads waits for the next one">Machine loads/day <input id="setRefills" type="number" min="1" max="24" step="1"></label>
+    <div class="checks">
+      <label class="check" title="Single-harvest crops are replanted on harvest day while they can still mature"><input id="setReplant" type="checkbox"> Replant after harvest</label>
+      <label class="check" title="Off = one fertilizer per tile lasts through replants"><input id="setReapply" type="checkbox"> Re-apply fertilizer on replant</label>
+      <label class="check" title="Farming skill Quality Crop: 10% chance to harvest one quality tier higher. It only works when you harvest by hand; Auto SFH harvests don't trigger it"><input id="setQualitySkill" type="checkbox"> Quality Crop skill</label>
+    </div>
   </section>
 
   <nav class="tabs" role="tablist">
@@ -41,16 +49,24 @@
 
   <main>
     <section id="tab-farm" class="tab panel">
-      <fieldset class="auto-plan">
-        <legend>My farm layout</legend>
-        <div id="farmGroups"></div>
-        <div class="controls">
-          <button id="btnAddGroup" type="button" class="small" title="Add another block of sprinklers, e.g. a 4×2 of Sprinkler II next to a 3×3 of Sprinkler III">+ Add group</button>
-          <label><input id="autoSfh" type="checkbox" checked> Auto SFH</label>
-          <label>Fertilizer <select id="autoFert"></select></label>
-        </div>
-        <div class="controls">
-          <label title="How auto-plan picks crops. Most gold: highest profit per season. Gold per visit: profit divided by the days you must act (SFH: one load per crop; manual: every plant/harvest day). Best return on seed cost: profit per gold spent on seeds and fertilizer, for when gold is short. Most gold with minimum yields: first grows enough of every crop to reach the minimums below, then the best earner. Every crop once a year: every crop gets one sprinkler in at least one season of the year, then the best earner. Even produce: about the same number of items of every crop">Layout mode
+      <div class="farm-cards">
+        <section class="card">
+          <h3>Sprinklers</h3>
+          <div id="farmGroups"></div>
+          <button id="btnAddGroup" type="button" class="small soft" title="Add another block of sprinklers, e.g. a 4&times;2 of Sprinkler II next to a 3&times;3 of Sprinkler III">+ Add group</button>
+          <div class="field-row">
+            <label class="field">Fertilizer <select id="autoFert"></select></label>
+            <label class="check"><input id="autoSfh" type="checkbox" checked> Auto SFH</label>
+          </div>
+          <details class="help"><summary>How groups work</summary>
+            <p class="hint">Each group is a rectangle of one sprinkler type. Sprinklers are named by position: column letter + row number (B3 = 2nd column, 3rd row);
+            with several groups the group number comes first (2-B3). SFH and fertilizer apply to every sprinkler; change single sprinklers in the details below.</p>
+          </details>
+        </section>
+        <section class="card">
+          <h3>Auto-plan</h3>
+          <div class="field-row">
+          <label class="field" title="How auto-plan picks crops. Most gold: highest profit per season. Gold per visit: profit divided by the days you must act (SFH: one load per crop; manual: every plant/harvest day). Best return on seed cost: profit per gold spent on seeds and fertilizer, for when gold is short. Most gold with minimum yields: first grows enough of every crop to reach the minimums below, then the best earner. Every crop once a year: every crop gets one sprinkler in at least one season of the year, then the best earner. Even produce: about the same number of items of every crop">Layout mode
             <select id="autoGoal">
               <option value="profit">Most gold</option>
               <option value="labor">Gold per visit (less work)</option>
@@ -59,42 +75,47 @@
               <option value="oneEach">Most gold, every crop once a year</option>
               <option value="even">Even produce of every crop</option>
             </select></label>
-          <label title="Where auto-plan puts the best crops: the sprinklers nearest this spot of each group get filled first, and the farthest ones are left empty when gold runs short. Pick where your farmhouse or path is">Fill nearest to
+          <label class="field" title="Where auto-plan puts the best crops: the sprinklers nearest this spot of each group get filled first, and the farthest ones are left empty when gold runs short. Pick where your farmhouse or path is">Fill nearest to
             <select id="autoFillFrom">
               <option value="corner">Top-left (A1)</option>
               <option value="top">Top center</option>
               <option value="center">Center</option>
               <option value="bottom">Bottom center</option>
             </select></label>
-          <label title="Every crop available at your town rank gets at least one sprinkler each season"><input id="autoCover" type="checkbox" checked> Grow every crop each season</label>
-          <button id="btnAutoPlan" type="button">Auto-plan crops</button>
+          </div>
+        <div class="field-row mins" id="minYieldOpts">
+          <span class="mins-title" title="Expected harvest of every crop, each season it grows. Quality odds come from your seed upgrade, fertilizer and the Quality Crop skill (hand harvest only)">Minimum per crop each season, by quality:</span>
+          <label class="field">Basic <input data-min="basic" type="number" min="0" step="1"></label>
+          <label class="field">Bronze <input data-min="bronze" type="number" min="0" step="1"></label>
+          <label class="field">Silver <input data-min="silver" type="number" min="0" step="1"></label>
+          <label class="field">Gold <input data-min="gold" type="number" min="0" step="1"></label>
+          <label class="field">Osmium <input data-min="osmium" type="number" min="0" step="1"></label>
         </div>
-        <div class="controls" id="minYieldOpts">
-          <span title="Expected harvest of every crop, each season it grows. Quality odds come from your seed upgrade, fertilizer and the Quality Crop skill (hand harvest only)">Minimum per crop each season, by quality:</span>
-          <label>Basic <input data-min="basic" type="number" min="0" step="1"></label>
-          <label>Bronze <input data-min="bronze" type="number" min="0" step="1"></label>
-          <label>Silver <input data-min="silver" type="number" min="0" step="1"></label>
-          <label>Gold <input data-min="gold" type="number" min="0" step="1"></label>
-          <label>Osmium <input data-min="osmium" type="number" min="0" step="1"></label>
-        </div>
-        <div class="controls">
-          <label title="Running for years: a steady year where multi-season crops carry over. Fresh start: a new farm or a rebuilt layout, so nothing is in the ground before the start date. Only the start season changes; later seasons start on day 1 as usual">Farm
+          <div class="field-row">
+          <label class="check" title="Every crop available at your town rank gets at least one sprinkler each season"><input id="autoCover" type="checkbox" checked> Grow every crop each season</label>
+          </div>
+          <button id="btnAutoPlan" type="button" class="primary">Auto-plan crops</button>
+        </section>
+        <section class="card">
+          <h3>Start &amp; gold</h3>
+          <div class="field-row">
+          <label class="field" title="Running for years: a steady year where multi-season crops carry over. Fresh start: a new farm or a rebuilt layout, so nothing is in the ground before the start date. Only the start season changes; later seasons start on day 1 as usual">Farm
             <select id="startMode"><option value="running">Running for years</option><option value="fresh">Fresh start / rebuild</option></select></label>
-          <span id="startWhen">
-            <label>Season <select id="startSeason"></select></label>
-            <label title="First planting day. An Auto SFH plants and waters as soon as you load seeds into it, so this is the day you load it. Load it before bed, because unfinished planting is not completed overnight. If the rebuild takes the whole day, pick the next day">First planting day <input id="startDay" type="number" min="1" max="28"></label>
-            <label title="Gold you have for seeds and fertilizer at the start. Auto-plan keeps the start season within it. 0 = no limit">Starting gold <input id="startGold" type="number" min="0" step="100"></label>
-            <label title="Whole season: starting gold buys all of the start season's seeds and fertilizer up front, in bulk. First day only: it only has to buy the first planting on every sprinkler; replants and finishers are bought later from that season's harvest sales">for
+          </div>
+          <div id="startWhen" class="field-row">
+            <label class="field">Season <select id="startSeason"></select></label>
+            <label class="field" title="First planting day. An Auto SFH plants and waters as soon as you load seeds into it, so this is the day you load it. Load it before bed, because unfinished planting is not completed overnight. If the rebuild takes the whole day, pick the next day">First planting day <input id="startDay" type="number" min="1" max="28"></label>
+            <label class="field" title="Gold you have for seeds and fertilizer at the start. Auto-plan keeps the start season within it. 0 = no limit">Starting gold <input id="startGold" type="number" min="0" step="100"></label>
+            <label class="field" title="Whole season: starting gold buys all of the start season's seeds and fertilizer up front, in bulk. First day only: it only has to buy the first planting on every sprinkler; replants and finishers are bought later from that season's harvest sales">Starting gold buys
               <select id="startGoldFor"><option value="bulk">Whole season (bulk)</option><option value="firstDay">First day only</option></select></label>
-          </span>
-          <label title="Each season's profit (sales counted with a safety margin for random quality) has to pay for the next season's seeds and fertilizer. Auto-plan changes crops in either season until it does. Running for years: Winter pays for Spring. Fresh start: the last season pays for the yearly plan's start season"><input id="autoSelfFund" type="checkbox"> Each season pays for the next</label>
-          <label title="Keep what is left over from good seasons as savings; a season whose profit doesn't cover the next one may use them, as long as savings never go below zero. Off: every season pays for the next on its own"><input id="autoCarry" type="checkbox"> Carry savings across seasons</label>
-          <label title="When gold can't pay for the whole season, skip 'Grow every crop' and the minimum yields that season, and plant whatever makes the most profit for the gold instead (often regrowing crops like Hot pepper, since their seeds are bought once). Later seasons, with more gold, grow the required crops again. Off: required crops are paid for first"><input id="autoRampUp" type="checkbox"> Build up gold first</label>
-        </div>
-        <p class="hint">Each group is a rectangle of one sprinkler type. Sprinklers are named by position: column letter + row number (B3 = 2nd column, 3rd row);
-          with several groups the group number comes first (2-B3). SFH and fertilizer apply to every sprinkler; change single sprinklers in the details below.
-          Auto-plan puts the crops you must grow on the smallest sprinklers (far end first) and fills the rest with the best earner from A1.</p>
-      </fieldset>
+          </div>
+          <div class="checks">
+          <label class="check" title="Each season's profit (sales counted with a safety margin for random quality) has to pay for the next season's seeds and fertilizer. Auto-plan changes crops in either season until it does. Running for years: Winter pays for Spring. Fresh start: the last season pays for the yearly plan's start season"><input id="autoSelfFund" type="checkbox"> Each season pays for the next</label>
+          <label class="check" title="Keep what is left over from good seasons as savings; a season whose profit doesn't cover the next one may use them, as long as savings never go below zero. Off: every season pays for the next on its own"><input id="autoCarry" type="checkbox"> Carry savings across seasons</label>
+          <label class="check" title="When gold can't pay for the whole season, skip 'Grow every crop' and the minimum yields that season, and plant whatever makes the most profit for the gold instead (often regrowing crops like Hot pepper, since their seeds are bought once). Later seasons, with more gold, grow the required crops again. Off: required crops are paid for first"><input id="autoRampUp" type="checkbox"> Build up gold first</label>
+          </div>
+        </section>
+      </div>
       <div id="farmSummary"></div>
       <div id="farmMap"></div>
       <div id="farmGuide"></div>
