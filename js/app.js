@@ -114,12 +114,12 @@
     };
   }
 
-  function normalizeSprinkler(raw, i) {
-    const sp = defaultSprinkler(raw.type, `Sprinkler ${i + 1}`);
+  function normalizeSprinkler(raw) {
+    const sp = defaultSprinkler(raw.type, '');
     if (typeof raw.id === 'string') sp.id = raw.id;
     if (typeof raw.g === 'string') sp.g = raw.g;
-    sp.x = clampInt(raw.x, 0, GRID_MAX - 1, -1);
-    sp.y = clampInt(raw.y, 0, GRID_MAX - 1, -1);
+    sp.x = clampInt(raw.x, 0, GRID_MAX - 1, 0);
+    sp.y = clampInt(raw.y, 0, GRID_MAX - 1, 0);
     sp.tiles = clampInt(raw.tiles, 1, 80, sp.tiles);
     if (typeof raw.sfh === 'boolean') sp.sfh = raw.sfh;
     const rs = raw.seasons || {};
@@ -195,24 +195,7 @@
       .filter((g) => g && typeof g === 'object' && typeof g.id === 'string')
       .slice(0, GROUP_MAX)
       .map((g) => ({ id: g.id, cols: clampInt(g.cols, 1, GRID_MAX, 1), rows: clampInt(g.rows, 1, GRID_MAX, 1), type: okType(g.type) ? g.type : 'III' }));
-    if (groups.length) {
-      s.farm.groups = groups;
-    } else {
-      // Older saves: one `layout` grid, or before that a plain list of sprinklers.
-      const rl = rfarm.layout || {};
-      const grp = s.farm.groups[0];
-      if (okType(rl.type)) grp.type = rl.type;
-      let cols = clampInt(rl.cols, 1, GRID_MAX, 0);
-      let rows = clampInt(rl.rows, 1, GRID_MAX, 0);
-      if (sps.length && (sps.some((sp) => sp.x < 0 || sp.y < 0) || !cols || !rows)) {
-        cols = cols || Math.min(GRID_MAX, Math.max(1, Math.ceil(Math.sqrt(sps.length))));
-        rows = Math.max(rows, Math.ceil(sps.length / cols));
-        sps.forEach((sp, i) => { sp.x = i % cols; sp.y = Math.floor(i / cols); });
-      }
-      grp.cols = cols || 1;
-      grp.rows = Math.min(rows || 1, GRID_MAX);
-      sps.forEach((sp) => { sp.g = grp.id; });
-    }
+    if (groups.length) s.farm.groups = groups;
     s.farm.sprinklers = sps;
     syncGrid(s.farm);
     return s;

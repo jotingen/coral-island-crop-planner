@@ -242,16 +242,6 @@
         check(`carry-over leaves room with ${c * r} sprinklers`, /Plan built for/.test($('#status').textContent), $('#status').textContent);
       }
 
-      // Older saves without grid positions are laid out in a near-square grid.
-      const legacy = { app: 'coral-island-crop-planner', version: 1, name: 'Old', farm: { sprinklers: [1, 2, 3, 4, 5].map(() => ({ type: 'II', tiles: 24, seasons: { spring: { cropId: 'potato' } } })) } };
-      const dtL = new w.DataTransfer();
-      dtL.items.add(new w.File([JSON.stringify(legacy)], 'old.json', { type: 'application/json' }));
-      $('#fileImport').files = dtL.files;
-      fire($('#fileImport'), 'change');
-      await waitFor(() => $('#planName').value === 'Old');
-      const g0 = (f) => doc.querySelector(`#farmGroups [data-group-field="${f}"]`).value;
-      check('legacy sprinkler list becomes 3x2 grid', g0('cols') === '3' && g0('rows') === '2' && doc.querySelectorAll('#farmMap .m-cell').length === 6 && cropsIn('spring').filter((c) => c === 'potato').length === 5, `${g0('cols')}x${g0('rows')}`);
-
       check('no page errors', errors.length === 0, errors.join('; '));
       w.localStorage.clear();
     }
