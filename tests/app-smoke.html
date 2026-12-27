@@ -499,6 +499,15 @@
       $('#fruitPlots').value = '0'; fire($('#fruitPlots'), 'change');
       $('#autoCover').checked = coverWas; fire($('#autoCover'), 'change');
 
+      // Season guide: bulk or day by day.
+      doc.querySelector('[data-guide-mode="daily"]').click();
+      const dayCards = [...doc.querySelectorAll('#farmGuide .guide-daily .guide-season')];
+      const dayTags = dayCards.length ? [...dayCards[0].querySelectorAll('.g-day > .g-tag')].map((t) => Number(t.textContent.replace(/\D/g, ''))) : [];
+      check('season guide day by day lists days in order', dayTags.length > 1 && dayTags.every((d, i) => !i || d > dayTags[i - 1]) && /Harvest/.test($('#farmGuide').textContent) && /Plant/.test($('#farmGuide').textContent)
+        && w.JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.guideMode === 'daily', dayTags.join(','));
+      doc.querySelector('[data-guide-mode="bulk"]').click();
+      check('season guide back to bulk', !doc.querySelector('#farmGuide .guide-daily') && doc.querySelector('#farmGuide .g-plant'), '');
+
       const theme0 = doc.documentElement.dataset.theme;
       $('#btnTheme').click();
       const theme1 = doc.documentElement.dataset.theme;

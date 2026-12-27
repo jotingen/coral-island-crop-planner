@@ -56,7 +56,7 @@
       compare: { season: 'spring', day: 1, tiles: 1, fertilizer: 'none', showLocked: false, sortKey: 'profitPerDay', sortDir: -1 },
       process: { quality: 'osmium', sort: 'pct', hideSeasons: [], hideCrops: [] },
       fertilizers: defaultFertilizers(),
-      farm: { groups: [defaultGroup()], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), fruit: defaultFruit(), view: 'spring', mapMode: 'bulk', mapDay: 1, mapRest: false },
+      farm: { groups: [defaultGroup()], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), fruit: defaultFruit(), view: 'spring', mapMode: 'bulk', mapDay: 1, mapRest: false, guideMode: 'bulk' },
     };
     syncGrid(s.farm);
     return s;
@@ -212,6 +212,7 @@
     for (const k of MIN_KEYS) s.farm.auto.min[k] = clampInt((ra.min || {})[k], 0, 100000, 0);
     if (MAP_VIEWS.includes(rfarm.view)) s.farm.view = rfarm.view;
     if (rfarm.mapMode === 'daily') s.farm.mapMode = 'daily';
+    if (rfarm.guideMode === 'daily') s.farm.guideMode = 'daily';
     s.farm.mapDay = clampInt(rfarm.mapDay, 1, D.SEASON_DAYS, 1);
     s.farm.mapRest = rfarm.mapRest === true;
     const rst = rfarm.start || {};
@@ -1119,7 +1120,10 @@
       }
       return [...m.values()];
     };
+    const daily = state.farm.guideMode === 'daily';
+    const needs = daily ? shoppingNeeds(all) : null;
     const cards = seasonsShown().map((season) => {
+      if (daily) return guideDays(all, season, needs);
       const next = nextSeason(season);
       const items = all.map(({ sp, rows }) => ({ sp, rows, row: rows.find((r) => r.season === season) }));
       const lines = [];
@@ -1196,7 +1200,74 @@
       const costLine = `<div class="g-cost">Buy on day ${day0}: <b>${money(setupG)}</b> · season total cost: ${money(spendG)}</div>`;
       return `<div class="guide-season"><h4>${cap(season)}</h4>${costLine}<ul>${lines.join('') || '<li class="hint">Nothing planned</li>'}</ul></div>`;
     }).join('');
-    return `<details class="guide"${guideOpen ? ' open' : ''}><summary>Season guide: what to do and when</summary><div class="guide-grid">${cards}</div></details>`;
+    const mode = `<div class="guide-bar"><span class="seg guide-mode" role="group" aria-label="Guide mode">${[['bulk', 'Bulk'], ['daily', 'Day by day']].map(([v, t]) => `<button type="button" class="ghost small${state.farm.guideMode === v ? ' active' : ''}" data-guide-mode="${v}">${t}</button>`).join('')}</span>
+      <span class="hint">${daily ? 'Every day with something to do: harvests, plantings (with what to buy) and what to leave planted.' : 'Each season at a glance: what to keep, plant and switch.'}</span></div>`;
+    return `<details class="guide"${guideOpen ? ' open' : ''}><summary>Season guide: what to do and when</summary>${mode}<div class="guide-grid${daily ? ' guide-daily' : ''}">${cards}</div></details>`;
+  }
+
+  // Day-by-day season card: each day with harvests or plantings, in order.
+  function guideDays(all, season, needs) {
+    const days = new Map(); // day -> { harvest: Map(crop name -> [where]), plant: Map(sp id -> {name, sfh, items: Map}), leave: [] }
+    const at = (d) => { if (!days.has(d)) days.set(d, { harvest: new Map(), plant: new Map(), leave: [] }); return days.get(d); };
+    const harvest = (d, crop, where) => { const h = at(d).harvest; if (!h.has(crop.name)) h.set(crop.name, []); h.get(crop.name).push(where); };
+    const next = nextSeason(season);
+    const names = new Map();
+    const seedName = (lot) => (curSeed.split ? `seedling ${lot.range}` : 'seedling plots');
+    for (const { sp, rows } of all) {
+      names.set(sp.id, { name: sp.name, sfh: sp.sfh });
+      const row = rows.find((r) => r.season === season);
+      if (!row || row.kind === 'empty') continue;
+      row.days.forEach((d) => harvest(d, row.r.crop, sp.name));
+      if (row.filler) (row.fillerDays || []).forEach((d) => harvest(d, row.filler.crop, sp.name));
+      if (!row.isLast && next) at(D.SEASON_DAYS).leave.push([row.r.crop.name, sp.name]);
+    }
+    for (const lot of curSeed ? curSeed.lots : []) {
+      names.set(lot.sp.id, { name: seedName(lot), sfh: false });
+      const row = lot.of(season);
+      if (!row || row.kind === 'empty') continue;
+      row.days.forEach((d) => harvest(d, row.r.crop, seedName(lot)));
+      if (!row.isLast || row.nextYear) at(D.SEASON_DAYS).leave.push([row.r.crop.name, seedName(lot)]);
+    }
+    const mine = needs.filter((n) => n.season === season);
+    for (const n of mine) {
+      const pl = at(n.day).plant;
+      if (!pl.has(n.sp)) pl.set(n.sp, { ...names.get(n.sp), first: !mine.some((m) => m.sp === n.sp && m.day < n.day), items: new Map(), gold: 0 });
+      const e = pl.get(n.sp);
+      const it = e.items.get(n.key) || { label: n.label, qty: 0 };
+      it.qty += n.qty;
+      e.items.set(n.key, it);
+      e.gold += n.qty * n.unit;
+    }
+    const list = (xs) => xs.map(esc).join(', ');
+    const lines = [...days.entries()].sort((a, b) => a[0] - b[0]).map(([d, e]) => {
+      const parts = [];
+      if (e.harvest.size) parts.push(`<div class="g-harvest"><b>Harvest</b> ${[...e.harvest.entries()].map(([c, w]) => `${esc(c)} <span class="hint">(${list(w)})</span>`).join('; ')}</div>`);
+      if (e.plant.size) {
+        // Group places that get exactly the same things.
+        const same = new Map();
+        for (const p of e.plant.values()) {
+          const what = [...p.items.values()].map((it) => `${it.qty.toLocaleString()} ${it.label}`).join(', ');
+          const verb = p.sfh ? (p.first ? 'Load SFH' : 'Top up SFH') : 'Plant';
+          const k = `${verb}|${what}`;
+          if (!same.has(k)) same.set(k, { verb, what, where: [], gold: 0 });
+          const g = same.get(k);
+          g.where.push(p.name);
+          g.gold += p.gold;
+        }
+        const gold = [...same.values()].reduce((a, g) => a + g.gold, 0);
+        const b = buyDay(season, d);
+        const shop = b !== d ? ` <span class="hint">shop closed on day ${d}${closedReason(season, d) ? ` (${closedReason(season, d)})` : ''}: buy on day ${b}</span>` : '';
+        parts.push(`<div class="g-load"><b>Plant</b> (${money(gold)})${shop}<ul class="g-plants">${[...same.values()].map((g) => `<li>${g.verb} ${esc(g.what)}${g.where.length > 1 ? ' each' : ''} <span class="hint">(${list(g.where)})</span></li>`).join('')}</ul></div>`);
+      }
+      if (e.leave.length) {
+        const by = new Map();
+        for (const [c, w] of e.leave) { if (!by.has(c)) by.set(c, []); by.get(c).push(w); }
+        parts.push(`<div class="g-carry-note"><b>Leave planted</b> into ${cap(next)}: ${[...by.entries()].map(([c, w]) => `${esc(c)} <span class="hint">(${list(w)})</span>`).join('; ')}</div>`);
+      }
+      return `<li class="g-day"><span class="g-tag">Day ${d}</span> <span class="hint">${weekday(d)}</span>${parts.join('')}</li>`;
+    });
+    const spend = mine.reduce((a, n) => a + n.qty * n.unit, 0);
+    return `<div class="guide-season"><h4>${cap(season)}</h4><div class="g-cost">Season seeds and fertilizer: <b>${money(spend)}</b></div><ul>${lines.join('') || '<li class="hint">Nothing planned</li>'}</ul></div>`;
   }
 
   // ---------- Shopping plan ----------
@@ -2108,6 +2179,10 @@
       if (e.target.matches('details.stations')) stationsOpen = e.target.open;
     }, true);
     $('#farmGuide').addEventListener('toggle', (e) => { guideOpen = e.target.open; }, true);
+    $('#farmGuide').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-guide-mode]');
+      if (b) { farm().guideMode = b.dataset.guideMode; viewChanged(); }
+    });
     $('#farmShop').addEventListener('toggle', (e) => { if (e.target.matches('details')) shopOpenDetails = e.target.open; }, true);
     $('#farmShop').addEventListener('change', (e) => {
       if (e.target.id === 'shopComputer') farm().shop.computer = e.target.checked;

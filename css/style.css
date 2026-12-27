@@ -153,6 +153,11 @@ details.guide > summary { cursor: pointer; font-weight: 700; margin-bottom: 8px;
 .map-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 6px; }
 .map-bar .hint { margin-left: 8px; }
 .map-bar button.active { background: #1f6f5c; color: #fff; }
+.guide-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.guide-bar button.active { background: #1f6f5c; color: #fff; }
+.guide-daily .g-day > div { margin-top: 3px; font-size: 12.5px; }
+.g-plants { margin: 2px 0 0 !important; padding-left: 14px !important; list-style: disc !important; }
+.guide-season .g-plants li { border-top: none; padding: 0; font-size: 12.5px; }
 .map-wrap { overflow-x: auto; padding-bottom: 4px; }
 .farm-map { display: grid; gap: 6px; align-items: stretch; }
 .m-colh, .m-rowh { font-weight: 700; color: var(--muted); text-align: center; align-self: center; }
@@ -374,7 +379,7 @@ html[data-theme="dark"] .badge.warn { background: #4a2a1f; color: #ffb39b; }
 html[data-theme="dark"] .badge.seedling { background: #24391b; color: #a9dc87; }
 html[data-theme="dark"] .g-tag { background: #1e3a35; color: #8fdcc4; }
 html[data-theme="dark"] .g-tag.keep, html[data-theme="dark"] .g-tag.carry, html[data-theme="dark"] .m-tag { background: #3d3118; color: #f2c66d; }
-html[data-theme="dark"] .slot b, html[data-theme="dark"] .map-bar button.active, html[data-theme="dark"] .map-days .day-tabs button.active { background: #2a8a73; color: #fff; }
+html[data-theme="dark"] .slot b, html[data-theme="dark"] .map-bar button.active, html[data-theme="dark"] .guide-bar button.active, html[data-theme="dark"] .map-days .day-tabs button.active { background: #2a8a73; color: #fff; }
 html[data-theme="dark"] .m-cell { border-color: hsl(var(--hue) 30% 36%); background: hsl(var(--hue) 28% 19%); }
 html[data-theme="dark"] .m-cell:hover { box-shadow: 0 0 0 2px hsl(var(--hue) 45% 50%); }
 html[data-theme="dark"] .m-cell.m-year { border-color: var(--line); }
