@@ -1441,9 +1441,9 @@
         <td class="${signClass(r.profit)}">${money(r.profit)}</td>
       </tr>`;
     }).join('');
+    $('#fruitPlots').value = fr.plots;
     $('#fruitSummary').textContent = fr.plots ? `: ${fr.plots} plots, ${money(plan.year)} a year` : '';
     $('#fruitPlan').innerHTML = `<div class="controls">
-        <label title="2×2 tilled plots for fruit plants. Each plot holds one plant (4 tiles to water and fertilize)">2×2 plots <input id="fruitPlots" type="number" min="0" max="1000" step="1" value="${fr.plots}"></label>
         <label title="Applied to all 4 tiles of every plot when planting">Fertilizer <select id="fruitFert">${fertOptions(fr.fertilizer, false, true)}</select></label>
         <label title="A fruit plant lives for two seasons, so each plot holds two plantings a year. Best: whichever rotation earns more">Rotation <select id="fruitRotation">${options([['best', `Best (${rotName(plan.rot)})`], ['spring', rotName('spring')], ['summer', rotName('summer')]], fr.rotation)}</select></label>
       </div>
@@ -1454,15 +1454,21 @@
       </table></div>` : ''}
       <p class="hint">Fruit plants come from seedlings: 10 days to grow, then 2 fruits every 4 days until they wither after their second season. Plantings go in on day 1 of their first season.
         Water all 4 tiles of each plot every day (by hand, or put the plots under sprinklers you leave out of the groups above). Seedling quality uses your seed upgrade setting.
-        These plots are not included in the sprinkler totals above.</p>`;
+        Set the number of plots in the Sprinklers card. These plots are not included in the sprinkler totals above.</p>`;
   }
 
   function bindFruit() {
+    $('#fruitPlots').addEventListener('change', (e) => {
+      const fr = state.farm.fruit;
+      fr.plots = clampInt(e.target.value, 0, 1000, 0);
+      if (fr.plots) $('#fruitDetails').open = true;
+      persist();
+      renderFruit();
+    });
     $('#fruitPlan').addEventListener('change', (e) => {
       const fr = state.farm.fruit;
       const t = e.target;
-      if (t.id === 'fruitPlots') fr.plots = clampInt(t.value, 0, 1000, 0);
-      else if (t.id === 'fruitFert') fr.fertilizer = t.value;
+      if (t.id === 'fruitFert') fr.fertilizer = t.value;
       else if (t.id === 'fruitRotation') fr.rotation = t.value;
       else if (t.dataset.fruitPick) fr.picks[t.dataset.fruitPick] = t.value;
       else return;
