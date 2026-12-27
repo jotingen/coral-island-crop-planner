@@ -547,3 +547,123 @@
   </script>
 </body>
 </html>
+
+      // Field layout tab: caps groups, warns when too few sprinklers fit, and copies groups to My farm.
+      doc.querySelector('button[data-tab="layout"]').click();
+      check('field layout shows a layout', /crop tiles of 1,240/.test($('#layResult').textContent) && doc.querySelectorAll('#layResult .lay-map i').length === 1240, $('#layResult').textContent.slice(0, 120));
+      $('#layMin').value = '22'; fire($('#layMin'), 'change');
+      const groupTotal = () => doc.querySelectorAll('#layResult .lay-groups li').length;
+      const tileTotal = () => Number($('#layResult strong').textContent.replaceAll(',', ''));
+      const beforeGroups = groupTotal(), beforeTiles = tileTotal();
+      $('#layPreferFewer').click();
+      check('prefer fewer groups trades up to 5% of the crop tiles for fewer groups',
+        groupTotal() < beforeGroups && tileTotal() >= Math.ceil(beforeTiles * .95)
+        && /Reduced groups/.test($('#layResult').textContent), `${groupTotal()} groups, ${tileTotal()} tiles vs ${beforeGroups}, ${beforeTiles}`);
+      $('#layPreferFewer').click();
+      $('#layMin').value = ''; fire($('#layMin'), 'change');
+      const farmMap = $('#layFarmMap');
+      const fieldBox = $('#layFarmSelection');
+      const farmPlan = $('#layFarmPlan');
+      const planLegend = $('#layFarmPlanLegend');
+      const bounds = farmMap.getBoundingClientRect();
+      // Synthetic pointers cannot be captured by the browser.
+      farmMap.setPointerCapture = () => {};
+      const point = (type, x, y) => farmMap.dispatchEvent(new w.PointerEvent(type, {
+        pointerId: 1, clientX: bounds.left + (x + 1.5) * bounds.width / 88,
+        clientY: bounds.top + (y + 1.5) * bounds.height / 61,
+      }));
+      check('farm map marks water and entrances', farmMap.querySelectorAll('.lay-farm-water').length === 3
+        && farmMap.querySelectorAll('.lay-farm-gate').length === 4 && $('#layFarmSize').value === '86', farmMap.getAttribute('viewBox'));
+      const southGate = [...farmMap.querySelectorAll('.lay-farm-gate')].find((r) => r.getAttribute('y') === '59');
+      check('south entrance is 4 tiles wide so a 2-wide path centres on it', southGate && southGate.getAttribute('width') === '4'
+        && southGate.getAttribute('x') === '74', southGate && southGate.outerHTML);
+      point('pointerdown', 54, 48); point('pointerup', 35, 34);
+      const areaRows = () => [...$('#layFarmArea').querySelectorAll('rect')];
+      const areaAt = (x, y) => areaRows()[0]?.getAttribute('x') === String(x) && areaRows()[0]?.getAttribute('y') === String(y);
+      check('farm map plans a rectangle across two bands from a reverse drag', areaAt(35, 34) && areaRows().length === 15
+        && fieldBox.getAttribute('visibility') === 'hidden' && $('#layW').value === '20' && $('#layH').value === '15'
+        && doc.querySelectorAll('#layResult .lay-map i').length === 300, $('#layFarmStatus').textContent);
+      const detail = [...doc.querySelectorAll('#layResult .lay-map i')];
+      const indexes = (selector) => detail.flatMap((tile, i) => tile.matches(selector) ? [i] : []);
+      const mapIndexes = (selector) => [...farmPlan.querySelectorAll(selector)].map((tile) => {
+        const x = Number(tile.getAttribute(tile.matches('circle') ? 'cx' : 'x'));
+        const y = Number(tile.getAttribute(tile.matches('circle') ? 'cy' : 'y'));
+        return (Math.floor(y) - 34) * 20 + Math.floor(x) - 35;
+      }).sort((a, b) => a - b);
+      check('farm overlay matches detail positions at a nonzero map offset', !planLegend.hidden
+        && indexes('.sp').length > 0 && `${mapIndexes('.sp')}` === `${indexes('.sp')}`
+        && `${mapIndexes('.sc')}` === `${indexes('.sc')}`, farmPlan.childElementCount);
+      for (const [x, y] of [[28, 39], [76, 25]]) {
+        point('pointerdown', x, y); point('pointermove', x + 8, y + 8); point('pointerup', x + 8, y + 8);
+        check(`farm map rejects a drag across a cutout at ${x},${y}`, /layout was not changed/.test($('#layFarmStatus').textContent)
+          && areaAt(35, 34) && areaRows().length === 15 && $('#layW').value === '20', $('#layFarmStatus').textContent);
+      }
+      $('#layW').value = 21; fire($('#layW'), 'change');
+      check('manual dimensions unlink the map selection', !areaRows().length && !farmPlan.childElementCount && planLegend.hidden
+        && doc.querySelectorAll('#layResult .lay-map i').length === 315, $('#layFarmStatus').textContent);
+      point('pointerdown', 0, 0); point('pointerup', 9, 9);
+      $('#layFarmSize').value = '76'; fire($('#layFarmSize'), 'change');
+      check('narrower farm outline keeps an area that still fits', farmMap.getAttribute('viewBox') === '-1 -1 78 61'
+        && areaRows().length === 10, farmMap.getAttribute('viewBox'));
+      $('#layFarmSize').value = '86'; fire($('#layFarmSize'), 'change');
+      point('pointerdown', 75, 30); point('pointerup', 84, 39);
+      $('#layFarmSize').value = '76'; fire($('#layFarmSize'), 'change');
+      check('narrower farm outline drops only the boxes that no longer fit', /were removed/.test($('#layFarmStatus').textContent)
+        && areaAt(0, 0) && areaRows().length === 10 && $('#layW').value === '10', $('#layFarmStatus').textContent);
+      $('#layFarmClear').click();
+      $('#layFarmSize').value = '86'; fire($('#layFarmSize'), 'change');
+      point('pointerdown', 75, 30); point('pointerup', 84, 39);
+      $('#layFarmSize').value = '76'; fire($('#layFarmSize'), 'change');
+      check('narrower farm outline clears an area that no longer fits', !areaRows().length
+        && /was cleared/.test($('#layFarmStatus').textContent), $('#layFarmStatus').textContent);
+      $('#layFarmSize').value = '86'; fire($('#layFarmSize'), 'change');
+      // Several boxes make one irregular area; Shift-drag cuts tiles out, Undo removes the last box.
+      point('pointerdown', 0, 0); point('pointerup', 19, 9);
+      point('pointerdown', 0, 10); point('pointerup', 9, 19);
+      const layText = () => $('#layResult').textContent;
+      check('two boxes plan one L-shaped area', /300 tiles from 2 boxes, within 20 × 20/.test($('#layFarmStatus').textContent)
+        && /crop tiles of 300 /.test(layText()) && doc.querySelectorAll('#layResult .lay-map i').length === 400
+        && doc.querySelectorAll('#layResult .lay-map i.off').length === 100 && !doc.querySelector('#layResult .lay-map i.off.sc'),
+      `${$('#layFarmStatus').textContent} | ${layText().slice(0, 160)}`);
+      farmMap.dispatchEvent(new w.PointerEvent('pointerdown', { pointerId: 1, shiftKey: true, clientX: bounds.left + 3.5 * bounds.width / 88, clientY: bounds.top + 3.5 * bounds.height / 61 }));
+      point('pointerup', 4, 4);
+      check('Shift-drag cuts tiles out of the area', /291 tiles from 2 boxes minus 1 cut/.test($('#layFarmStatus').textContent)
+        && /crop tiles of 291 /.test(layText()), $('#layFarmStatus').textContent);
+      const selectedTile = (x, y) => areaRows().some((row) => {
+        const start = Number(row.getAttribute('x'));
+        return y === Number(row.getAttribute('y')) && x >= start && x < start + Number(row.getAttribute('width'));
+      });
+      const footprints = [...farmPlan.querySelectorAll('.coverage')];
+      const groupLabels = [...farmPlan.querySelectorAll('text')].map((label) => label.textContent);
+      const groupCount = doc.querySelectorAll('#layResult .lay-groups li').length;
+      check('farm overlay keeps watering areas inside the selection and numbers the listed groups',
+        footprints.length > 0 && groupCount > 0 && groupLabels.join(',') === Array.from({ length: groupCount }, (_, i) => i + 1).join(',')
+        && footprints.every((rect) => {
+          const x = Number(rect.getAttribute('x')), y = Number(rect.getAttribute('y')), d = Number(rect.getAttribute('width'));
+          for (let dy = 0; dy < d; dy++) for (let dx = 0; dx < d; dx++) if (!selectedTile(x + dx, y + dy)) return false;
+          return true;
+        }), `${footprints.length} footprints; groups ${groupLabels.join(',')}`);
+      $('#layFarmUndo').click();
+      check('undo removes the last box', /300 tiles from 2 boxes/.test($('#layFarmStatus').textContent) && /crop tiles of 300 /.test(layText()), $('#layFarmStatus').textContent);
+      $('#layFarmClear').click();
+      check('clear removes every box and the plan overlay', !areaRows().length && !farmPlan.childElementCount
+        && planLegend.hidden && $('#layFarmUndo').disabled && /No area selected/.test($('#layFarmStatus').textContent), $('#layFarmStatus').textContent);
+      point('pointerdown', 35, 34); point('pointerup', 54, 48);
+      $('#layW').value = 20; $('#layH').value = 15; $('#layMin').value = 30; fire($('#layMin'), 'change');
+      check('field layout warns about too few sprinklers', /needed to grow every crop type/.test($('#layResult .plan-notes').textContent), $('#layResult').textContent.slice(0, 200));
+      $('#layMaxGroups').value = 0; fire($('#layMaxGroups'), 'change');
+      check('field layout rejects an invalid group limit', /positive whole number/.test($('#layResult').textContent)
+        && !$('#btnLayApply') && !farmPlan.childElementCount && planLegend.hidden, $('#layResult').textContent);
+      $('#layMaxGroups').value = 1; fire($('#layMaxGroups'), 'change');
+      $('#layPreferFewer').click();
+      const layGroups = doc.querySelectorAll('#layResult .lay-groups li').length;
+      check('field layout caps groups even if the sprinkler minimum cannot be met', layGroups === 1 && /higher group limit/.test($('#layResult .plan-notes').textContent), $('#layResult').textContent.slice(0, 200));
+      const layCount = Number(($('#layResult').textContent.match(/(\d+) sprinklers/) || [])[1]);
+      $('#btnLayApply').click();
+      const layFarm = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm;
+      check('field layout copies its groups to My farm', layGroups > 0 && layFarm.groups.length === layGroups && layFarm.sprinklers.length === layCount, `${layGroups} ${layFarm.groups.length} ${layFarm.sprinklers.length} ${layCount}`);
+      doc.querySelector('button[data-tab="farm"]').click();
+      check('field layout remembers the group limit', w.document.querySelector('#layMaxGroups').value === '1', '');
+      check('field layout remembers the fewer-groups preference', w.document.querySelector('#layPreferFewer').checked, '');
+      check('field layout restores the highlighted farm area', w.document.querySelector('#layFarmArea rect')?.getAttribute('x') === '35'
+        && w.document.querySelectorAll('#layFarmArea rect').length === 15, '');

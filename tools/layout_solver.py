@@ -43,7 +43,7 @@ def tiles_of(t):
     return (2 * SPRINKLERS[t] + 1) ** 2 - 1
 
 
-def build(W, H, types, SR, mode, spread, require_all=False):
+def build(W, H, types, SR, mode, spread, require_all=False, min_sprinklers=0):
     m = cp_model.CpModel()
     v = {}
     for t in types:
@@ -118,13 +118,15 @@ def build(W, H, types, SR, mode, spread, require_all=False):
     if require_all:
         for t in types:
             m.AddBoolOr([b for (kind, _, _), b in v.items() if kind == t])
+    if min_sprinklers:
+        m.Add(sum(v.values()) >= min_sprinklers)
     m.Maximize(total * (W * H + 1) - sum(sc.values()))
     return m, v, sc, labels
 
 
 def solve(a):
     W, H, SR = a.width, a.height, a.scarecrow // 2
-    m, v, sc, labels = build(W, H, a.sprinklers, SR, a.mode, a.spread, a.require_all)
+    m, v, sc, labels = build(W, H, a.sprinklers, SR, a.mode, a.spread, a.require_all, a.min_sprinklers)
     if a.hint:
         with open(a.hint, encoding='utf-8') as f:
             h = json.load(f)
@@ -144,6 +146,7 @@ def solve(a):
     lab = {t: {'cols': sorted(list(k) for k, b in A.items() if s.Value(b)),
                'rows': sorted(list(k) for k, b in B.items() if s.Value(b))} for t, (A, B) in labels.items()}
     return {'width': W, 'height': H, 'scarecrow': a.scarecrow, 'mode': a.mode, 'spread': a.spread,
+            'min_sprinklers': a.min_sprinklers,
             'status': s.StatusName(st), 'tiles': sum(tiles_of(t) for t, _, _ in sps),
             'upper_bound': math.ceil(s.BestObjectiveBound() / (W * H + 1)),
             'sprinklers': sps, 'scarecrows': [[x, y] for (x, y), b in sc.items() if s.Value(b)], 'labels': lab}
@@ -169,6 +172,8 @@ def verify(r):
              if p != (cx, cy) and not any(abs(p[0] - a) <= SR and abs(p[1] - b) <= SR for a, b in scs)]
     if r['tiles'] != len(owner) - len(r['sprinklers']):
         errs.append('crop tile count does not match placements')
+    if len(r['sprinklers']) < r.get('min_sprinklers', 0):
+        errs.append(f"only {len(r['sprinklers'])} sprinklers, need {r['min_sprinklers']}")
     limit = 1 if r['mode'] == 'grid' else r['spread']
     if r['mode'] != 'free' and {t for t, _, _ in r['sprinklers']} - r['labels'].keys():
         errs.append('sprinkler type missing grid labels')
@@ -232,6 +237,8 @@ def main():
     p.add_argument('-H', '--height', type=int, required=True, help='field height in tiles')
     p.add_argument('--sprinklers', default='II', help='allowed types: comma-separated I, II, III')
     p.add_argument('--require-all', action='store_true', help='use at least one sprinkler of every listed type')
+    p.add_argument('--min-sprinklers', type=int, default=0,
+                   help="use at least this many sprinklers (22 lets auto-plan grow every crop at rank B+)")
     p.add_argument('--mode', choices=['free', 'grid', 'wiggle'], default='free')
     p.add_argument('--scarecrow', type=int, default=11, help='scarecrow square size: 5, 11 or 19 (any odd number)')
     p.add_argument('--spread', type=int, default=5, help='wiggle mode: max tiles a column/row may span (stagger = spread-1)')
@@ -244,6 +251,8 @@ def main():
     a.sprinklers = list(dict.fromkeys(t.strip().upper() for t in a.sprinklers.split(',')))
     if any(t not in SPRINKLERS for t in a.sprinklers):
         p.error('--sprinklers must be a comma-separated list of I, II or III')
+    if a.min_sprinklers < 0:
+        p.error('--min-sprinklers cannot be negative')
     if min(a.width, a.height, a.spread, a.workers) < 1 or not math.isfinite(a.time) or a.time <= 0:
         p.error('width, height, spread, workers and time must be positive')
     if a.scarecrow < 1 or a.scarecrow % 2 == 0:

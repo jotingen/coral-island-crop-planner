@@ -8,6 +8,7 @@
   <pre id="out">running…</pre>
   <script src="../js/data.js"></script>
   <script src="../js/calc.js"></script>
+  <script src="../js/layout.js"></script>
   <script>
     (function () {
       const D = CIData, C = CICalc;
@@ -122,6 +123,58 @@
       check('finisher stays in one season', C.fillerOptions(caul, [D.CROPS_BY_ID.radish], {}).every((x) => x.r.seasons.length === 1), '');
       const fertSplit = C.seasonBreakdown(sim('potato', 'spring', 1, { fertilizer: fert, reapplyFertilizer: false }));
       check('season split counts fertilizer once when not reapplied', fertSplit.spring.cost === 5 * 25 + 10, `got ${fertSplit.spring.cost}`);
+
+      // Field layouts: valid, at least as good as the CP-SAT strict-grid results (one group per type).
+      const L = CILayout;
+      for (const [W, H, scare, ref] of [[40, 31, 19, 1088], [40, 31, 11, 1056], [40, 33, 19, 1216], [45, 31, 19, 1264]]) {
+        const lay = L.solve(W, H, { types: ['II', 'III'], scarecrow: scare, minSprinklers: 22 });
+        check(`layout ${W}x${H} (${scare}): valid, >= ${ref} tiles, enough sprinklers`, lay && !L.verify(lay) && lay.tiles >= ref && lay.enough && lay.sprinklers >= 22,
+          lay ? `${L.verify(lay)} tiles=${lay.tiles} sprinklers=${lay.sprinklers}` : 'none');
+      }
+      for (const [maxGroups, minTiles] of [[1, 1008], [2, 1088]]) {
+        const lay = L.solve(40, 31, { types: ['II', 'III'], scarecrow: 19, minSprinklers: 22, maxGroups });
+        check(`layout: at most ${maxGroups} groups with >= ${minTiles} tiles`, lay && lay.groups.length <= maxGroups && lay.tiles >= minTiles && lay.enough && !L.verify(lay),
+          lay ? `${lay.groups.length} groups, ${lay.tiles} tiles, ${lay.sprinklers} sprinklers` : 'none');
+      }
+      check('layout: Sprinkler III cannot be covered by 5x5 scarecrows', L.solve(40, 31, { types: ['III'], scarecrow: 5 }) === null, '');
+      const small = L.solve(20, 15, { types: ['II'], scarecrow: 19, minSprinklers: 22 });
+      check('layout: too small a field is flagged, not dropped', small && !small.enough && small.sprinklers < 22 && !L.verify(small), JSON.stringify(small && small.sprinklers));
+      const t0 = performance.now();
+      const big = L.solve(76, 59, { types: ['I', 'II', 'III'], scarecrow: 19, minSprinklers: 22 });
+      const ms = performance.now() - t0;
+      check('layout: 76x59 with every type is valid and fast', big && !L.verify(big) && ms < 3000, `${ms}ms ${big && L.verify(big)}`);
+
+      // Irregular areas drawn from several boxes.
+      const opts = { types: ['II', 'III'], scarecrow: 19 };
+      const one = L.solveArea([{ x: 3, y: 2, w: 40, h: 31 }], opts), rect = L.solve(40, 31, opts);
+      check('area: one box matches the rectangle solver', one && one.tiles === rect.tiles && one.x === 3 && one.y === 2 && !L.verify(one), one && `${one.tiles} vs ${rect.tiles}`);
+      const ell = L.solveArea([{ x: 0, y: 0, w: 40, h: 20 }, { x: 0, y: 20, w: 15, h: 20 }], opts);
+      check('area: L shape stays inside the area and shares scarecrows', ell && ell.area === 1100 && ell.tiles >= 1000 && !L.verify(ell)
+        && ell.groups.every((g) => g.xs.every((x) => x < 15) || g.ys.every((y) => y < 20)), ell && `${ell.tiles} ${L.verify(ell)}`);
+      const holed = L.solveArea([{ x: 0, y: 0, w: 40, h: 31 }, { x: 15, y: 10, w: 10, h: 10, cut: true }], { ...opts, minSprinklers: 22, maxGroups: 4 });
+      check('area: a cut hole is left empty and the group limit holds', holed && holed.area === 1140 && holed.groups.length <= 4 && !L.verify(holed)
+        && [...holed.grid].every((v, i) => !v || holed.mask[i]), holed && `${holed.groups.length} groups ${L.verify(holed)}`);
+      const bad = { ...ell, scarecrows: [...ell.scarecrows, [30, 30]] };
+      check('area: verify rejects a scarecrow outside the area', /outside the selection/.test(L.verify(bad)), L.verify(bad));
+      const farm = L.solveArea([{ x: 0, y: 0, w: 68, h: 29 }, { x: 0, y: 29, w: 76, h: 12 }, { x: 25, y: 41, w: 51, h: 18 }], { types: ['I', 'II', 'III'], scarecrow: 19 });
+      check('area: the whole L-shaped farm is valid', farm && farm.area === 3802 && !L.verify(farm), farm && L.verify(farm));
+      check('area: nothing to plan returns null', L.solveArea([{ x: 0, y: 0, w: 2, h: 2 }], opts) === null && L.solveArea([], opts) === null, '');
+      const three = L.solveArea([{ x: 77, y: 29, w: 9, h: 30 }, { x: 35, y: 29, w: 40, h: 30 }, { x: 35, y: 6, w: 40, h: 21 }],
+        { types: ['II', 'III'], scarecrow: 11, maxGroups: 3 });
+      const inBox = (g, bx, by, bw, bh) => g.xs.every((x) => x + three.x >= bx && x + three.x < bx + bw) && g.ys.every((y) => y + three.y >= by && y + three.y < by + bh);
+      check('area: a group limit is shared so each separate box gets a group', three && three.groups.length === 3 && !L.verify(three)
+        && [[77, 29, 9, 30], [35, 29, 40, 30], [35, 6, 40, 21]].every((b) => three.groups.some((g) => inBox(g, ...b))),
+      three && JSON.stringify(three.groups.map((g) => [g.type, g.xs[0] + three.x, g.ys[0] + three.y, g.cols, g.rows])));
+      const groupBaseline = { groups: [1, 2, 3, 4], tiles: 1000, enough: true };
+      const atThreshold = { groups: [1, 2, 3], tiles: 950, enough: true };
+      const smaller = [
+        { groups: [1], tiles: 949, enough: true },
+        { groups: [1, 2], tiles: 970, enough: false },
+        atThreshold,
+      ];
+      check('fewer groups: accepts 5% fewer tiles but rejects larger losses or falling short of the sprinkler minimum',
+        L.preferFewerGroups(groupBaseline, (limit) => smaller[limit - 1]) === atThreshold
+        && L.preferFewerGroups(groupBaseline, (limit) => smaller[limit - 1] === atThreshold ? null : smaller[limit - 1]) === groupBaseline, '');
 
       const failed = results.filter((r) => !r.ok);
       document.getElementById('out').textContent =

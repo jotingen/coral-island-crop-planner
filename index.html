@@ -56,6 +56,7 @@
     <button type="button" role="tab" data-tab="compare">Compare crops</button>
     <button type="button" role="tab" data-tab="assumptions">Fertilizer &amp; data</button>
     <button type="button" role="tab" data-tab="process">Processing</button>
+    <button type="button" role="tab" data-tab="layout">Field layout</button>
   </nav>
 
   <main>
@@ -220,6 +221,55 @@
 
   <script src="js/data.js"></script>
   <script src="js/calc.js"></script>
+    <section id="tab-layout" class="tab panel">
+      <h2>Field layout</h2>
+      <p class="hint">Finds a sprinkler layout for a rectangular field, or any shape drawn on the farm map: as many crop tiles as possible, sprinkler areas never overlap, and scarecrows only stand on empty tiles.
+        Each group is a strict grid of one sprinkler type, so the groups can be copied straight to My farm. Drawn shapes are split into rectangles that are planned separately and share scarecrows.
+        Results take milliseconds and are good, but not guaranteed to be the best possible.</p>
+      <p class="hint" id="layFarmHelp">Drag across the farm tile map to add boxes to the area to plan, or enter the dimensions manually below.</p>
+      <svg id="layFarmMap" class="lay-farm-map" viewBox="-1 -1 88 61" role="img" aria-label="Farm tile grid with cutouts at the upper right and lower left, water and entrances marked around the edge" aria-describedby="layFarmHelp">
+        <defs>
+          <pattern id="layFarmTile" width="1" height="1" patternUnits="userSpaceOnUse">
+            <rect width="1" height="1" class="lay-farm-tile"/>
+          </pattern>
+        </defs>
+        <rect id="layFarmBg" class="lay-farm-bg" x="-1" y="-1" width="88" height="61"/>
+        <g id="layFarmBands" fill="url(#layFarmTile)"></g>
+        <g id="layFarmMarks"></g>
+        <g id="layFarmArea" class="lay-farm-area"></g>
+        <g id="layFarmPlan" class="lay-farm-plan" aria-hidden="true"></g>
+        <rect id="layFarmSelection" class="lay-farm-selection" visibility="hidden"/>
+      </svg>
+      <p id="layFarmPlanLegend" class="hint lay-legend" hidden>
+        <i class="tI"></i> Sprinkler I <i class="tII"></i> Sprinkler II <i class="tIII"></i> Sprinkler III
+        <i class="sp"></i> sprinkler (number = group below) <i class="sc"></i> scarecrow
+      </p>
+      <div class="field-row">
+        <span id="layFarmStatus" class="hint" role="status">No area selected.</span>
+        <button id="layFarmUndo" type="button" disabled title="Remove the last box drawn">Undo last box</button>
+        <button id="layFarmClear" type="button" disabled>Clear selection</button>
+        <label class="field" title="Sources disagree on the farm width; the extra 10 columns would be on the left side">Farm outline <select id="layFarmSize"></select></label>
+      </div>
+      <div class="field-row">
+        <label class="field">Width <input id="layW" type="number" min="3" max="120" value="40"></label>
+        <label class="field">Height <input id="layH" type="number" min="3" max="120" value="31"></label>
+        <span class="checks" id="layTypes">
+          <label class="check"><input type="checkbox" value="I"> Sprinkler I</label>
+          <label class="check"><input type="checkbox" value="II" checked> Sprinkler II</label>
+          <label class="check"><input type="checkbox" value="III" checked> Sprinkler III</label>
+        </span>
+        <label class="field">Scarecrow <select id="layScare">
+          <option value="5">Makeshift (5&times;5)</option>
+          <option value="11">Ordinary (11&times;11)</option>
+          <option value="19" selected>Ultimate (19&times;19)</option>
+        </select></label>
+        <label class="field" title="Prefer layouts with at least this many sprinklers. Defaults to the fewest sprinklers auto-plan needs to grow every crop with your current settings">Min. sprinklers <input id="layMin" type="number" min="0" max="999"></label>
+        <label class="field" title="Limit the number of aligned sprinkler groups. Leave blank for no limit">Max. groups <input id="layMaxGroups" type="number" min="1" step="1" placeholder="No limit"></label>
+        <label class="check" title="Use the fewest groups found while keeping at least 95% of the usual plan's crop tiles and preserving a sprinkler minimum that it meets"><input id="layPreferFewer" type="checkbox"> Prefer fewer groups</label>
+      </div>
+      <div id="layResult"></div>
+    </section>
   <script src="js/app.js"></script>
 </body>
 </html>
+  <script src="js/layout.js"></script>

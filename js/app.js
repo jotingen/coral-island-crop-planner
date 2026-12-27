@@ -2490,3 +2490,357 @@
   showTab(initialTab);
   if (!storageOk) setStatus('Browser storage is unavailable here. Use Export/Import file to keep your farms.', true);
 })();
+  // ---------- Field layout ----------
+
+  const LAYOUT_KEY = 'coralIslandPlanner.layout';
+  // Two community measurements of the L-shaped farm agree on heights and the
+  // 51-wide bottom band; the Steam hoe count is 10 columns wider, which only
+  // fits on the left (its lower-left pond cutout is 35 wide instead of 25).
+  // The Steam guide's heights (41 left, 59 total, 30 right) fix the bands at
+  // 29/12/18 rows, so its widths give 4,212 tiles (+1 odd corner tile = 4,213).
+  // Its stated total of 4,293 doesn't match its own measurements, so treat the
+  // 86-wide outline as an upper estimate.
+  // Marks sit just outside the field: [x, y, w, h] in tiles, using the 76-wide map.
+  const FARM_WATER = [[2, -1, 11, 1], [68, 18, 1, 4], [6, 41, 11, 1]];
+  // Community maps mark the south gate 5 wide (bottom-band columns 39-43 of 51), but in game
+  // a 2-wide path centres on it, so it is an even 4; the minimap puts it right of that marker.
+  const FARM_GATES = [[39, -1, 5, 1], [-1, 7, 1, 3], [68, 3, 1, 5], [64, 59, 4, 1]];
+  const FARM_SIZES = {
+    86: { extra: 10, label: 'Steam guide hoe count (86 wide, upper estimate)' },
+    76: { extra: 0, label: 'Community tile map (76 wide)' },
+  };
+  const FARM_H = 59;
+  let farmSize = 86;
+  let layoutRes = null;
+  let layoutAreas = []; // boxes drawn on the farm map: { x, y, w, h, cut }
+
+  function farmBands(size = farmSize) {
+    const e = FARM_SIZES[size].extra;
+    return [
+      { x: 0, y: 0, w: 68 + e, h: 29 },
+      { x: 0, y: 29, w: 76 + e, h: 12 },
+      { x: 25 + e, y: 41, w: 51, h: 18 },
+    ];
+  }
+
+  function farmMarks(list, size = farmSize) {
+    const e = FARM_SIZES[size].extra;
+    return list.map(([x, y, w, h]) => ({ x: x < 0 ? x : x + e, y, w, h }));
+  }
+
+  function farmAreaFits(area, size = farmSize) {
+    const { x, y, w, h } = area;
+    return [x, y, w, h].every(Number.isInteger) && y >= 0 && y + h <= FARM_H && w >= 1 && h >= 1
+      && farmBands(size).every((b) => y >= b.y + b.h || y + h <= b.y || (x >= b.x && x + w <= b.x + b.w));
+  }
+
+  function layoutFits(res) {
+    return res.groups.length <= GROUP_MAX && res.groups.every((g) => g.cols <= GRID_MAX && g.rows <= GRID_MAX);
+  }
+
+  function drawFarmPlan(plan, res) {
+    const { x, y, groups, scarecrows } = res;
+    plan.innerHTML = groups.map((g, i) => {
+      const r = CILayout.RADIUS[g.type], d = 2 * r + 1;
+      const blocks = g.ys.map((top, row) => g.xs.map((left, col) =>
+        `<rect class="coverage${(row + col) % 2 ? ' alt' : ''}" x="${x + left}" y="${y + top}" width="${d}" height="${d}"/>`).join('')).join('');
+      const sprinklers = g.ys.map((top, row) => g.xs.map((left, col) => {
+        const cx = x + left + r + .5, cy = y + top + r + .5;
+        return row === 0 && col === 0
+          ? `<circle class="sp badge" cx="${cx}" cy="${cy}" r=".78"/><text x="${cx}" y="${cy}">${i + 1}</text>`
+          : `<rect class="sp" x="${cx - .36}" y="${cy - .36}" width=".72" height=".72" rx=".12"/>`;
+      }).join('')).join('');
+      return `<g class="t${g.type}">${blocks}${sprinklers}</g>`;
+    }).join('') + scarecrows.map(([sx, sy]) =>
+      `<circle class="sc" cx="${x + sx + .5}" cy="${y + sy + .5}" r=".4"/>`).join('');
+  }
+
+  function renderLayout() {
+    if (!$('#tab-layout').classList.contains('active')) return;
+    const out = $('#layResult');
+    const plan = $('#layFarmPlan');
+    const planLegend = $('#layFarmPlanLegend');
+    plan.replaceChildren();
+    planLegend.hidden = true;
+    let W = clampInt($('#layW').value, 3, 120, 40);
+    let H = clampInt($('#layH').value, 3, 120, 31);
+    const types = [...document.querySelectorAll('#layTypes input:checked')].map((i) => i.value);
+    const scare = Number($('#layScare').value);
+    const need = minSprinklers(1);
+    $('#layMin').placeholder = need == null ? '' : String(need);
+    const min = $('#layMin').value === '' ? need || 0 : clampInt($('#layMin').value, 0, 999, 0);
+    const groupLimit = $('#layMaxGroups');
+    const maxGroups = groupLimit.value === '' ? undefined : groupLimit.valueAsNumber;
+    layoutRes = null;
+    if (!groupLimit.validity.valid || (maxGroups !== undefined && !Number.isSafeInteger(maxGroups))) {
+      out.innerHTML = '<div class="plan-notes"><p>Enter a positive whole number for Max. groups, or leave it blank for no limit.</p></div>';
+      return;
+    }
+    if (!types.length) { out.innerHTML = '<div class="plan-notes"><p>Pick at least one sprinkler type.</p></div>'; return; }
+    const shaped = layoutAreas.length > 0;
+    const solveWithLimit = (limit) => {
+      const options = { types, scarecrow: scare, minSprinklers: min, maxGroups: limit };
+      return shaped ? CILayout.solveArea(layoutAreas, options) : CILayout.solve(W, H, options);
+    };
+    const baseline = solveWithLimit(maxGroups);
+    if (!baseline) {
+      out.innerHTML = `<div class="plan-notes"><p>No layout found for ${shaped ? 'the selected area' : `a ${W}&times;${H} field`} with these settings. Try a bigger ${shaped ? 'area' : 'field'}, a bigger scarecrow or smaller sprinklers${maxGroups === undefined ? '' : ', or raise the group limit'}.</p></div>`;
+      return;
+    }
+    const preferFewer = $('#layPreferFewer').checked;
+    const res = preferFewer ? CILayout.preferFewerGroups(baseline, solveWithLimit) : baseline;
+    layoutRes = res;
+    if (shaped) {
+      W = res.width;
+      H = res.height;
+      drawFarmPlan(plan, res);
+      planLegend.hidden = false;
+    }
+    const fieldTiles = shaped ? res.area : W * H;
+    const notes = [];
+    if (preferFewer && res !== baseline) {
+      notes.push(`Reduced groups from ${baseline.groups.length} to ${res.groups.length}, keeping ${(100 * res.tiles / baseline.tiles).toFixed(1)}% of the usual plan's crop tiles.`);
+    }
+    if (!res.enough) notes.push(`This layout has ${res.sprinklers} sprinklers, but ${min} are needed to grow every crop type. Some crops will be left out; try a bigger field${maxGroups === undefined ? '' : ' or a higher group limit'}.`);
+    const fits = layoutFits(res);
+    if (!fits) notes.push(`My farm holds up to ${GROUP_MAX} groups of at most ${GRID_MAX}&times;${GRID_MAX}, so this layout can't be copied there.`);
+    const byType = {};
+    for (const g of res.groups) byType[g.type] = (byType[g.type] || 0) + g.cols * g.rows;
+    const typeText = Object.entries(byType).map(([t, n]) => `${n} &times; Sprinkler ${t}`).join(', ');
+    const owner = new Array(W * H).fill(null);
+    res.groups.forEach((g, gi) => {
+      const d = 2 * CILayout.RADIUS[g.type] + 1;
+      g.ys.forEach((y0, r) => g.xs.forEach((x0, c) => {
+        for (let y = y0; y < y0 + d; y++) for (let x = x0; x < x0 + d; x++) owner[y * W + x] = { g: gi, type: g.type, c, r };
+      }));
+    });
+    const multi = res.groups.length > 1;
+    const sc = new Set(res.scarecrows.map(([x, y]) => y * W + x));
+    const cell = Math.max(6, Math.min(16, Math.floor(820 / W)));
+    let cells = '';
+    for (let i = 0; i < W * H; i++) {
+      const o = owner[i];
+      if (sc.has(i)) cells += '<i class="sc" title="Scarecrow"></i>';
+      else if (shaped && !res.mask[i]) cells += '<i class="off"></i>';
+      else if (!o) cells += '<i></i>';
+      else {
+        const name = `${multi ? `${o.g + 1}-` : ''}${posLabel(o.c, o.r)}`;
+        cells += `<i class="t${o.type}${res.grid[i] === 2 ? ' sp' : (o.c + o.r) % 2 ? ' alt' : ''}" title="Sprinkler ${o.type} ${name}"></i>`;
+      }
+    }
+    const groups = res.groups.map((g) => `<li>Sprinkler ${g.type}: ${g.cols} &times; ${g.rows}</li>`).join('');
+    out.innerHTML = `
+      <p><strong>${res.tiles.toLocaleString()}</strong> crop tiles of ${fieldTiles.toLocaleString()} &middot; ${res.sprinklers} sprinklers (${typeText}) &middot; ${res.scarecrows.length} scarecrows${shaped && res.pieces > 1 ? ` &middot; area split into ${res.pieces} rectangles` : ''}</p>
+      ${notes.length ? `<div class="plan-notes">${notes.map((n) => `<p>${n}</p>`).join('')}</div>` : ''}
+      <ol class="lay-groups">${groups}</ol>
+      <p><button id="btnLayApply" type="button"${fits ? '' : ' disabled'} title="Replace the sprinkler groups on My farm with these (columns &times; rows)">Use these groups on My farm</button></p>
+      <div class="lay-map" style="grid-template-columns: repeat(${W}, ${cell}px); grid-auto-rows: ${cell}px">${cells}</div>
+      <p class="hint lay-legend"><i class="tII"></i> Sprinkler II area <i class="tIII"></i> Sprinkler III area <i class="tI"></i> Sprinkler I area <i class="tII sp"></i> sprinkler <i class="sc"></i> scarecrow <i></i> empty${shaped ? ' <i class="off"></i> outside the area' : ''}</p>`;
+  }
+
+  function bindLayout() {
+    const ids = ['layW', 'layH', 'layScare', 'layMin', 'layMaxGroups'];
+    const map = $('#layFarmMap');
+    const selection = $('#layFarmSelection');
+    const status = $('#layFarmStatus');
+    const clear = $('#layFarmClear');
+    const undo = $('#layFarmUndo');
+    const areaLayer = $('#layFarmArea');
+    const width = $('#layW');
+    const height = $('#layH');
+    const sizeSelect = $('#layFarmSize');
+    let drag = null;
+    sizeSelect.innerHTML = Object.entries(FARM_SIZES).map(([v, s]) => {
+      const tiles = farmBands(Number(v)).reduce((n, b) => n + b.w * b.h, 0);
+      return `<option value="${v}">${s.label}: ${tiles.toLocaleString()} tiles</option>`;
+    }).join('');
+
+    function drawFarm() {
+      const W = 76 + FARM_SIZES[farmSize].extra;
+      const rects = (list, cls) => list.map(({ x, y, w, h }) =>
+        `<rect${cls ? ` class="${cls}"` : ''} x="${x}" y="${y}" width="${w}" height="${h}"><title>${cls === 'lay-farm-water' ? 'Water' : cls ? 'Entrance' : ''}</title></rect>`).join('');
+      map.setAttribute('viewBox', `-1 -1 ${W + 2} ${FARM_H + 2}`);
+      $('#layFarmBg').setAttribute('width', W + 2);
+      $('#layFarmBg').setAttribute('height', FARM_H + 2);
+      $('#layFarmBands').innerHTML = farmBands().map(({ x, y, w, h }) =>
+        `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('');
+      $('#layFarmMarks').innerHTML = rects(farmMarks(FARM_WATER), 'lay-farm-water') + rects(farmMarks(FARM_GATES), 'lay-farm-gate');
+      $('#layFarmHelp').textContent = `Drag across the ${W}\u00d759 farm tile map to add a box to the area to plan; draw several boxes to build any shape, and Shift-drag to cut tiles out. Or enter the dimensions of a rectangle manually below. Blue edges are water; brown edges are entrances.`;
+      sizeSelect.value = String(farmSize);
+    }
+
+    function showArea(box, invalid = false, cut = false) {
+      selection.setAttribute('visibility', box ? 'visible' : 'hidden');
+      selection.classList.toggle('invalid', invalid);
+      selection.classList.toggle('cut', cut);
+      if (box) {
+        selection.setAttribute('x', box.x);
+        selection.setAttribute('y', box.y);
+        selection.setAttribute('width', box.w);
+        selection.setAttribute('height', box.h);
+      }
+    }
+
+    function showSelection(message) {
+      showArea(null);
+      const m = layoutAreas.length ? CILayout.areaMask(layoutAreas) : null;
+      let runs = '';
+      if (m) {
+        for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width;) {
+          if (!m.mask[y * m.width + x]) { x++; continue; }
+          const a = x;
+          while (x < m.width && m.mask[y * m.width + x]) x++;
+          runs += `<rect x="${m.x + a}" y="${m.y + y}" width="${x - a}" height="1"/>`;
+        }
+      }
+      areaLayer.innerHTML = runs;
+      clear.disabled = !layoutAreas.length;
+      undo.disabled = !layoutAreas.length;
+      const one = layoutAreas.length === 1 && layoutAreas[0];
+      const cuts = layoutAreas.filter((b) => b.cut).length;
+      status.textContent = message || (!m ? 'No area selected.'
+        : one ? `Selected ${one.w} \u00d7 ${one.h} tiles at column ${one.x + 1}, row ${one.y + 1}.`
+          : `Selected ${m.area.toLocaleString()} tiles from ${layoutAreas.length - cuts} box${layoutAreas.length - cuts > 1 ? 'es' : ''}${cuts ? ` minus ${cuts} cut${cuts > 1 ? 's' : ''}` : ''}, within ${m.width} \u00d7 ${m.height} tiles.`);
+    }
+
+    // Keep the manual width/height in step with the selection's bounding box.
+    function syncSize() {
+      const m = layoutAreas.length ? CILayout.areaMask(layoutAreas) : null;
+      if (!m) return;
+      width.value = m.width;
+      height.value = m.height;
+    }
+
+    function saveLayout() {
+      const saved = Object.fromEntries(ids.map((id) => [id, $(`#${id}`).value]));
+      saved.types = [...document.querySelectorAll('#layTypes input:checked')].map((i) => i.value);
+      saved.preferFewer = $('#layPreferFewer').checked;
+      saved.areas = layoutAreas;
+      saved.farmSize = farmSize;
+      try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(saved)); } catch (err) { /* ignore */ }
+    }
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
+      if (saved) {
+        for (const id of ids) if (saved[id] != null) $(`#${id}`).value = saved[id];
+        $('#layPreferFewer').checked = saved.preferFewer === true;
+        if (Array.isArray(saved.types)) document.querySelectorAll('#layTypes input').forEach((i) => { i.checked = saved.types.includes(i.value); });
+        if (FARM_SIZES[saved.farmSize]) farmSize = Number(saved.farmSize);
+        const boxes = Array.isArray(saved.areas) ? saved.areas : saved.area ? [saved.area] : [];
+        if (boxes.length && boxes.every((b) => b && farmAreaFits(b))) {
+          const m = CILayout.areaMask(boxes.map(({ x, y, w, h, cut }) => ({ x, y, w, h, cut: !!cut })));
+          if (m && m.width === width.valueAsNumber && m.height === height.valueAsNumber) {
+            layoutAreas = boxes.map(({ x, y, w, h, cut }) => ({ x, y, w, h, cut: !!cut }));
+          }
+        }
+      }
+    } catch (e) { /* ignore */ }
+    drawFarm();
+    showSelection();
+
+    sizeSelect.addEventListener('change', () => {
+      if (!FARM_SIZES[sizeSelect.value]) return;
+      farmSize = Number(sizeSelect.value);
+      drawFarm();
+      const kept = layoutAreas.filter((b) => farmAreaFits(b));
+      if (kept.length < layoutAreas.length) {
+        layoutAreas = kept.some((b) => !b.cut) ? kept : [];
+        syncSize();
+        showSelection(layoutAreas.length
+          ? 'Boxes that do not fit this farm outline were removed.'
+          : 'The selected area does not fit this farm outline, so it was cleared.');
+        renderLayout();
+      } else showSelection();
+      saveLayout();
+    });
+
+    function mapTile(e) {
+      const bounds = map.getBoundingClientRect();
+      const W = 76 + FARM_SIZES[farmSize].extra;
+      return {
+        x: Math.min(W - 1, Math.max(0, Math.floor((W + 2) * (e.clientX - bounds.left) / bounds.width) - 1)),
+        y: Math.min(FARM_H - 1, Math.max(0, Math.floor((FARM_H + 2) * (e.clientY - bounds.top) / bounds.height) - 1)),
+      };
+    }
+
+    function draggedArea(e) {
+      const end = mapTile(e);
+      return {
+        x: Math.min(drag.start.x, end.x), y: Math.min(drag.start.y, end.y),
+        w: Math.abs(drag.start.x - end.x) + 1, h: Math.abs(drag.start.y - end.y) + 1,
+      };
+    }
+
+    map.addEventListener('pointerdown', (e) => {
+      if (drag || e.button !== 0) return;
+      drag = { id: e.pointerId, start: mapTile(e), cut: e.shiftKey };
+      map.setPointerCapture(e.pointerId);
+      showArea(draggedArea(e), false, drag.cut);
+    });
+    map.addEventListener('pointermove', (e) => {
+      if (drag?.id !== e.pointerId) return;
+      const box = draggedArea(e);
+      showArea(box, !farmAreaFits(box), drag.cut);
+    });
+    map.addEventListener('pointerup', (e) => {
+      if (drag?.id !== e.pointerId) return;
+      const box = draggedArea(e);
+      const cut = drag.cut;
+      drag = null;
+      if (!farmAreaFits(box)) {
+        showSelection('Draw boxes entirely inside the farm. The layout was not changed.');
+        return;
+      }
+      if (cut && !layoutAreas.length) {
+        showSelection('Shift-drag cuts tiles out of a selection; draw a box first.');
+        return;
+      }
+      layoutAreas = [...layoutAreas, { ...box, cut }];
+      syncSize();
+      showSelection();
+      saveLayout();
+      renderLayout();
+    });
+    map.addEventListener('lostpointercapture', (e) => {
+      if (drag?.id !== e.pointerId) return;
+      drag = null;
+      showSelection();
+    });
+    clear.addEventListener('click', () => {
+      layoutAreas = [];
+      showSelection();
+      saveLayout();
+      renderLayout();
+    });
+    undo.addEventListener('click', () => {
+      layoutAreas = layoutAreas.slice(0, -1);
+      if (!layoutAreas.some((b) => !b.cut)) layoutAreas = [];
+      syncSize();
+      showSelection();
+      saveLayout();
+      renderLayout();
+    });
+    $('#tab-layout').addEventListener('change', (e) => {
+      if (!e.target.closest('.field-row')) return;
+      if (e.target === width || e.target === height) {
+        layoutAreas = [];
+        showSelection();
+      }
+      saveLayout();
+      renderLayout();
+    });
+    $('#layResult').addEventListener('click', (e) => {
+      if (!e.target.closest('#btnLayApply') || !layoutRes || !layoutFits(layoutRes)) return;
+      state.farm.groups = layoutRes.groups.map((g) => defaultGroup(g.type, g.cols, g.rows));
+      syncGrid(state.farm);
+      replan();
+      persist();
+      renderFarm();
+      setStatus(`My farm now has ${layoutRes.sprinklers} sprinklers in ${layoutRes.groups.length} group${layoutRes.groups.length > 1 ? 's' : ''} from the field layout`);
+    });
+  }
+
+    if (name === 'layout') renderLayout();
+    renderLayout();
+  bindLayout();
