@@ -75,6 +75,11 @@
               <option value="oneEach">Most gold, every crop once a year</option>
               <option value="even">Even produce of every crop</option>
             </select></label>
+          <label class="field" title="The gold auto-plan compares crops by. Raw: selling the harvest as it is. Processed: turning every item into its most valuable product (as on the Processing tab), before machine costs and processing time. Sales, profits and 'Each season pays for the next' still use raw sales, since processed goods take time to make and sell">Value crops by
+            <select id="autoValue">
+              <option value="raw">Raw sale price</option>
+              <option value="processed">Best processed product</option>
+            </select></label>
           <label class="field" title="Where auto-plan puts the best crops: the sprinklers nearest this spot of each group get filled first, and the farthest ones are left empty when gold runs short. Pick where your farmhouse or path is">Fill nearest to
             <select id="autoFillFrom">
               <option value="corner">Top-left (A1)</option>

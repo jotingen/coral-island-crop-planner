@@ -64,7 +64,7 @@
 
   // goal: layout mode (see GOALS). min: per crop per season expected items of each quality for the 'minYield' mode.
   function defaultAuto() {
-    return { sfh: true, fertilizer: 'none', goal: 'profit', coverAll: true, fillFrom: 'corner', selfFund: false, carry: false, rampUp: false, min: { basic: 0, bronze: 0, silver: 0, gold: 0, osmium: 0 } };
+    return { sfh: true, fertilizer: 'none', goal: 'profit', valueBy: 'raw', coverAll: true, fillFrom: 'corner', selfFund: false, carry: false, rampUp: false, min: { basic: 0, bronze: 0, silver: 0, gold: 0, osmium: 0 } };
   }
 
   const GOALS = ['profit', 'labor', 'roi', 'minYield', 'oneEach', 'even'];
@@ -203,6 +203,7 @@
     if (typeof ra.carry === 'boolean') s.farm.auto.carry = ra.carry;
     if (ra.fertilizer === 'best' || D.FERTILIZERS.some((f) => f.id === ra.fertilizer)) s.farm.auto.fertilizer = ra.fertilizer;
     if (GOALS.includes(ra.goal)) s.farm.auto.goal = ra.goal;
+    if (ra.valueBy === 'raw' || ra.valueBy === 'processed') s.farm.auto.valueBy = ra.valueBy;
     if (FILL_FROM.includes(ra.fillFrom)) s.farm.auto.fillFrom = ra.fillFrom;
     for (const k of MIN_KEYS) s.farm.auto.min[k] = clampInt((ra.min || {})[k], 0, 100000, 0);
     if (MAP_VIEWS.includes(rfarm.view)) s.farm.view = rfarm.view;
@@ -500,8 +501,11 @@
       replant: sp.sfh || state.settings.replant,
       reapplyFertilizer: sp.sfh || state.settings.reapplyFertilizer,
       qualitySkill: !sp.sfh && state.settings.qualitySkill,
+      valueBy: state.farm.auto.valueBy,
     };
   }
+  // Gold a run is worth to auto-plan: raw sales, or every item made into its best product.
+  const pickValue = (r) => (state.farm.auto.valueBy === 'processed' ? r.procProfit : r.profit);
 
   // Fresh start: only the start season begins on the start day; the rest keep their usual cadence.
   const freshStart = () => state.farm.start.mode === 'fresh';
@@ -529,7 +533,7 @@
     const r = C.simulate(crop, Object.assign({ season, day: firstDay(season), maxSeasons: maxSeasonsFor(crop, season, span) }, opts));
     if (!r.harvestDays.length) return null;
     const filler = C.fillerOptions(r, allowedCrops(), opts)[0] || null;
-    const gold = r.profit + (filler ? filler.r.profit : 0);
+    const gold = pickValue(r) + (filler ? pickValue(filler.r) : 0);
     const acts = (x) => new Set(x.plantDays.concat(x.harvestDays)).size;
     const visits = sfh ? 1 : acts(r) + (filler ? acts(filler.r) : 0);
     const cost = r.cost + (filler ? filler.r.cost : 0);
@@ -1080,7 +1084,7 @@
     const best = row.fillers[0];
     const sel = row.filler ? row.filler.crop.id : '';
     const opts = [['', `None (empty from day ${row.free})`]].concat(
-      row.fillers.map((f, i) => [f.crop.id, `${f.crop.name}: +${money(f.r.profit)}${i === 0 ? ' (best)' : ''}`]),
+      row.fillers.map((f, i) => [f.crop.id, `${f.crop.name}: +${money(pickValue(f.r))}${state.farm.auto.valueBy === 'processed' ? ' processed' : ''}${i === 0 ? ' (best)' : ''}`]),
     );
     let tip = '';
     if (row.filler) {
@@ -1090,7 +1094,7 @@
         : `Plant ${f.r.seedsBought * sp.tiles} ${esc(f.crop.name)} seeds on day ${row.free}.`;
       tip = `<div class="hint">${how} Harvest: day ${row.fillerDays.join(', ')}</div>`;
     } else if (best) {
-      tip = `<div class="hint">💡 Try ${esc(best.crop.name)} for days ${row.free}–28 (+${money(best.r.profit)})</div>`;
+      tip = `<div class="hint">💡 Try ${esc(best.crop.name)} for days ${row.free}–28 (+${money(pickValue(best.r))}${state.farm.auto.valueBy === 'processed' ? ' processed' : ''})</div>`;
     } else {
       tip = `<div class="hint">Nothing matures in ${D.SEASON_DAYS - row.free} days</div>`;
     }
@@ -1388,7 +1392,7 @@
           <tr class="sales"><th class="left" title="Expected sales of everything harvested, lowered for random quality: the 95% low end of their spread, and at most 95% of the average">Sales (safe estimate)</th>${cells(safeSales, (s, v) => `<td>${money(v)}</td>`)}<td>${money(yearOf(safeSales))}</td></tr>
           <tr><th class="left" title="Safe sales minus total cost">Profit</th>${cells(totals, (s, v) => `<td class="${signClass(v)}">${money(v)}</td>`)}<td class="${signClass(year)}"><strong>${money(year)}</strong></td></tr>
           ${fund.rows}
-        </tbody></table>${cut.length ? `<p class="hint sales-note">Sales and profits are counted below the average expected sales, to allow for random crop quality (95% chance of doing at least this well): ${cut.join(', ')}.</p>` : ''}${fund.notes}${produceTable(all)}${stationsTable(all)}`
+        </tbody></table>${cut.length ? `<p class="hint sales-note">Sales and profits are counted below the average expected sales, to allow for random crop quality (95% chance of doing at least this well): ${cut.join(', ')}.</p>` : ''}${state.farm.auto.valueBy === 'processed' ? '<p class="hint value-note">Auto-plan values crops by their best processed product. Sales and profits here are still raw crop sales; see Processing stations for the machines needed.</p>' : ''}${fund.notes}${produceTable(all)}${stationsTable(all)}`
       : '';
     $('#farmGuide').innerHTML = renderGuide(all);
     $('#farmShop').innerHTML = renderShop(all);
@@ -1706,6 +1710,7 @@
     $('#autoCover').checked = a.coverAll;
     $('#autoFert').value = a.fertilizer;
     $('#autoGoal').value = a.goal;
+    $('#autoValue').value = a.valueBy;
     $('#autoFillFrom').value = a.fillFrom;
     $('#minYieldOpts').hidden = a.goal !== 'minYield';
     for (const k of MIN_KEYS) $(`#minYieldOpts [data-min="${k}"]`).value = a.min[k];
@@ -1793,6 +1798,7 @@ $('#autoFert').addEventListener('change', () => {
   changed();
 });
 $('#autoGoal').addEventListener('change', () => { farm().auto.goal = $('#autoGoal').value; changed(); });
+$('#autoValue').addEventListener('change', () => { farm().auto.valueBy = $('#autoValue').value; changed(); });
 $('#autoFillFrom').addEventListener('change', () => { farm().auto.fillFrom = $('#autoFillFrom').value; changed(); });
 $('#minYieldOpts').addEventListener('change', (e) => {
   const k = e.target.dataset.min;

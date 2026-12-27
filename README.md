@@ -25,7 +25,8 @@ Open `index.html` in your browser by double-clicking it.
       - *Even produce* hands out sprinklers so every crop ends up with about the same number of items each season.
     - **Expected produce per crop** (under the cost table) lists each crop's expected items per season, then how many of those are basic, bronze, silver, gold and osmium. With minimum yields, cells below a minimum are red; orange means the average meets it but is inside the safety margin.
     - **Quality Crop skill** (settings bar): the Farming skill's 10% chance to harvest one quality tier higher. It only applies to hand harvests; Auto SFH harvests don't trigger it, so sprinklers and groups using SFH show a note that the skill isn't applied there.
-    - **Fertilizer**: one fertilizer for every sprinkler, or **Best (compare all)**, which tries every fertilizer on each crop and keeps the one with the best score for your layout mode. Profit already includes the fertilizer cost and the quality odds. In minimum-yields mode it prefers fertilizers that can reach your minimums (e.g. osmium).
+    - **Value crops by**: **Raw sale price** (default) or **Best processed product**. With processed, auto-plan (and the "Last days of season" suggestions) compare crops by the profit if every item is turned into its most valuable product, before machine costs and processing time. Sales, profits and the funding checks stay at raw prices, since processed goods take time to make and sell.
+- **Fertilizer**: one fertilizer for every sprinkler, or **Best (compare all)**, which tries every fertilizer on each crop and keeps the one with the best score for your layout mode. Profit already includes the fertilizer cost and the quality odds. In minimum-yields mode it prefers fertilizers that can reach your minimums (e.g. osmium).
   - **Season guide** lists, for each season:
     - what to keep from last season;
     - what to load on day 1, and with how many seeds;

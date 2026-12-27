@@ -282,6 +282,19 @@
         check(`carry-over leaves room with ${c * r} sprinklers`, /Plan built for/.test($('#status').textContent), $('#status').textContent);
       }
 
+      // Value crops by raw or processed sale price.
+      autoBuild(4, 4, true);
+      $('#autoGoal').value = 'profit'; fire($('#autoGoal'), 'change');
+      $('#btnAutoPlan').click();
+      const rawPicks = ['spring', 'summer', 'fall', 'winter'].map((s) => cropsIn(s).join()).join('|');
+      check('raw value hides the processed note', !doc.querySelector('#farmSummary .value-note'), '');
+      $('#autoValue').value = 'processed'; fire($('#autoValue'), 'change');
+      $('#btnAutoPlan').click();
+      const procPicks = ['spring', 'summer', 'fall', 'winter'].map((s) => cropsIn(s).join()).join('|');
+      check('processed value changes auto-plan picks', procPicks !== rawPicks, rawPicks + ' / ' + procPicks);
+      check('processed value shows the note and saves', !!doc.querySelector('#farmSummary .value-note') && JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.auto.valueBy === 'processed', '');
+      $('#autoValue').value = 'raw'; fire($('#autoValue'), 'change');
+
       // Layout modes. Produce table cell: "items · basic · bronze · silver · gold · osmium".
       const produceOf = () => Object.fromEntries([...doc.querySelectorAll('#farmSummary details.produce tbody tr')].map((tr) => [tr.querySelector('th').textContent,
         [...tr.querySelectorAll('td')].map((td) => ({ v: td.textContent.split('·').map((x) => parseFloat(x.replace(/,/g, '')) || 0), low: td.classList.contains('neg') }))]));

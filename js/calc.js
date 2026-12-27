@@ -153,7 +153,8 @@
   }
 
   // Crops that can be planted on the free day and still mature before the season ends.
-  // Returns [{crop, r}] sorted by profit, best first. Fillers are kept to that one season.
+  // Returns [{crop, r}] sorted by profit, best first (simOpts.valueBy 'processed': by processed profit).
+  // Fillers are kept to that one season.
   function fillerOptions(result, crops, simOpts) {
     const day = freeDay(result);
     if (day == null) return [];
@@ -162,7 +163,7 @@
       .filter((c) => c.seasons.includes(at.season))
       .map((c) => ({ crop: c, r: simulate(c, Object.assign({}, simOpts, { season: at.season, day: at.day, maxSeasons: 1 })) }))
       .filter((x) => x.r.harvestDays.length && x.r.profit > 0)
-      .sort((a, b) => b.r.profit - a.r.profit);
+      .sort((a, b) => (simOpts.valueBy === 'processed' ? b.r.procProfit - a.r.procProfit : b.r.profit - a.r.profit));
   }
 
   const round5 = (n) => Math.round(n / 5) * 5;
