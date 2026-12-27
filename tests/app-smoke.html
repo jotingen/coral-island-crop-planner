@@ -467,6 +467,11 @@
       $('#startMode').value = 'fresh'; fire($('#startMode'), 'change');
       $('#startSeason').value = 'summer'; fire($('#startSeason'), 'change');
       check('fresh start keeps the yearly seedling rotation', pairs() === runPairs && /carries into next year/.test(planText0()), `${runPairs} vs ${pairs()}`);
+      check('an empty start season explains why it has no filler', /Summer: the plots stay empty until the rotation starts\. Filling Summer alone doesn't pay/.test($('#fruitPlan').textContent), $('#fruitPlan').textContent.slice(-600));
+      const banana = w.CIData.SEEDLING_FRUITS.find((f) => f.id === 'banana'), sellWas = banana.sell;
+      banana.sell = sellWas * 3; fire($('#fruitPlots'), 'change');
+      check('a filler that pays is planted for the start season', fruitRows().some((tr) => /Summer only/.test(tr.textContent) && /Banana/.test(tr.textContent)) && !/stay empty/.test($('#fruitPlan').textContent), fruitRows().map((tr) => tr.textContent.replace(/\s+/g, ' ')).join(' / '));
+      banana.sell = sellWas; fire($('#fruitPlots'), 'change');
       doc.querySelector('[data-map-view="spring"]').click();
       check('year-end seedlings stay planted for next year', /next year/.test(doc.querySelector('.map-seed').textContent), doc.querySelector('.map-seed').textContent.slice(0, 200));
       doc.querySelector(`[data-map-view="${viewWas}"]`)?.click();

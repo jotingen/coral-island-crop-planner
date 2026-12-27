@@ -1173,7 +1173,7 @@
         if (row && row.kind === 'start') {
           const { r } = row;
           const fert = r.fertilizer.kind !== 'none' ? ` and ${(r.fertilizerUsed * lot.plots * 4).toLocaleString()} ${esc(r.fertilizer.name)} (all 4 tiles of each plot)` : '';
-          const carries = r.seasons.length > 1 ? ` <span class="g-tag carry">carries into ${cap(r.seasons[1])}</span>` : row.nextYear ? ` <span class="g-tag carry">carries into next year</span>` : row.bridge ? ` <span class="g-tag idle">this season only</span>` : '';
+          const carries = r.seasons.length > 1 ? ` <span class="g-tag carry">carries into ${cap(r.seasons[1])}</span>` : row.nextYear ? ` <span class="g-tag carry">carries into next year</span>` : row.bridge ? ` <span class="g-tag idle">filler: cut down at the end of ${cap(row.season)}</span>` : '';
           lines.push(`<li class="g-plant g-seed"><span class="g-tag">Day ${r.day}</span> <b>${esc(r.crop.name)}</b> in ${plotsIn(lot)}${carries}
             <div class="g-load">Plant ${(r.seedsBought * lot.plots).toLocaleString()} ${esc(r.crop.name)} seedling${r.seedsBought * lot.plots === 1 ? '' : 's'}${fert}. Water every day.</div>
             <div class="hint">Harvest: day ${row.days.join(', ') || '\u2014'}</div></li>`);
@@ -1549,16 +1549,24 @@
     const sp = split ? fruitSplit() : null;
     const plan = split ? null : fruitPlan();
     const raw = split ? sp.lots : [{ plots: fr.plots, first: 1, plantings: plan.used.filter((x) => x.r).map((x) => ({ season: x.season, r: x.r })) }];
-    // Fresh start in the second season of a lot's pair: that pair is first planted at the end of the year, so
-    // the plots are free in the start season. Its fruit can be planted for the start season alone (it
-    // withers at the end of it) when that pays for itself.
+    // Fresh start: seasons a lot's rotation doesn't reach in the first year (it starts later, or its first
+    // planting came too late to pay) get a filler: the best fruit at your rank for that season alone, cut
+    // down at the end of it. A season stays empty when no filler pays for itself; gaps say why.
+    const gaps = [];
     if (freshStart()) {
-      const S = state.farm.start.season;
+      const pool = D.SEEDLING_FRUITS.filter((f) => C.rankAllows(f.rank, state.settings.rank));
       for (const lot of raw) {
-        const pl = lot.plantings.find((x) => x.season === prevSeason(S));
-        if (!pl || lot.plantings.some((x) => x.season === S)) continue;
-        const b = fruitRun(pl.r.crop, S, lot.plots, 'bridge');
-        if (b.harvestDays.length && b.profit > 0) lot.plantings = lot.plantings.concat([{ season: S, r: b, bridge: true }]);
+        const covered = new Set(lot.plantings.filter((x) => x.r.plantDays.length).flatMap((x) => x.r.seasons));
+        for (const g of planOrder().filter((x) => !covered.has(x))) {
+          if (!lot.plantings.length) continue;
+          let best = null;
+          for (const f of pool.filter((x) => x.seasons.includes(g))) {
+            const b = fruitRun(f, g, lot.plots, 'bridge');
+            if (b.harvestDays.length && (!best || b.profit > best.profit)) best = b;
+          }
+          if (best && best.profit > 0) lot.plantings = lot.plantings.concat([{ season: g, r: best, bridge: true }]);
+          else gaps.push({ season: g, plots: lot.plots, best });
+        }
       }
     }
     const lots = raw.map((lot, li) => {
@@ -1573,7 +1581,7 @@
           const rev = items * r.pricePerItem;
           const isLast = i === r.seasons.length - 1;
           // Cut off at the end of a fresh start's first year: it carries on into next year.
-          const nextYear = isLast && r.seasons.length < 2 && r.crop.seasons.includes(nextSeason(s));
+          const nextYear = isLast && !p.bridge && r.seasons.length < 2 && r.crop.seasons.includes(nextSeason(s));
           by[s] = { season: s, kind: i === 0 ? 'start' : 'cont', start: r.season, r, days, items, cost, setup: cost, rev, revVar: items * r.priceVar, profit: rev - cost, isLast, nextYear, bridge: !!p.bridge };
         });
       }
@@ -1588,7 +1596,7 @@
       for (const l of lots) { const x = l.of(s); if (x) for (const k of Object.keys(t)) t[k] += x[k] || 0; }
       return t;
     };
-    return { plots: fr.plots, split, lots, rows, of, plan, splitPlan: sp };
+    return { plots: fr.plots, split, lots, rows, of, plan, splitPlan: sp, gaps };
   }
   let curSeed = null; // seedlingRows() of the last renderFarm, for the guide, shopping list and map
 
@@ -1614,6 +1622,7 @@
         <td class="${signClass(r.profit)}">${money(r.profit)}</td>`;
     };
     let body = '', year = 0, extra = '';
+    const fillName = (s) => `${cap(s)} only<div class="hint">filler until the rotation starts; cut down at the end of ${cap(s)}</div>`;
     const yearEnd = (r) => (r.seasons.length < 2 && r.crop.seasons.includes(nextSeason(r.season)) ? `<div class="hint">${cap(r.season)} counted; it carries into next year</div>` : '');
     if (split) {
       const lots = seed ? seed.lots : [];
@@ -1622,7 +1631,7 @@
         return lot.plantings.map((p, i) => {
           year += p.r.profit;
           return `<tr>${i === 0 ? `<td class="left" rowspan="${lot.plantings.length}">${esc(lot.name)}<div class="hint">${lot.plots} plot${lot.plots === 1 ? '' : 's'}</div></td>` : ''}
-            <td class="left">${p.bridge ? `${cap(p.season)} only<div class="hint">until the rotation starts</div>` : pairName(p.season) + yearEnd(p.r)}</td><td class="left">${esc(p.r.crop.name)}</td>${money4(p.r, lot.plots)}</tr>`;
+            <td class="left">${p.bridge ? fillName(p.season) : pairName(p.season) + yearEnd(p.r)}</td><td class="left">${esc(p.r.crop.name)}</td>${money4(p.r, lot.plots)}</tr>`;
         }).join('');
       }).join('');
       const sp = seed && seed.splitPlan;
@@ -1636,8 +1645,16 @@
       }).join('');
       for (const b of seed ? seed.lots[0].plantings.filter((x) => x.bridge) : []) {
         year += b.r.profit;
-        body += `<tr class="bridge"><td class="left">${cap(b.season)} only<div class="hint">until the rotation starts</div></td><td class="left">${esc(b.r.crop.name)}</td>${money4(b.r, fr.plots)}</tr>`;
+        body += `<tr class="bridge"><td class="left">${fillName(b.season)}</td><td class="left">${esc(b.r.crop.name)}</td>${money4(b.r, fr.plots)}</tr>`;
       }
+    }
+    if (seed && seed.gaps.length) {
+      const by = {};
+      for (const g of seed.gaps) (by[g.season] = by[g.season] || { plots: 0, best: null }).plots += g.plots;
+      for (const g of seed.gaps) if (g.best && (!by[g.season].best || g.best.profit / g.plots > by[g.season].best.profit / by[g.season].best.plots)) by[g.season].best = Object.assign({}, g.best, { plots: g.plots });
+      extra += Object.entries(by).map(([s, g]) => `<p class="hint">${cap(s)}: ${split && g.plots !== fr.plots ? `${g.plots} plot${g.plots === 1 ? '' : 's'}` : 'the plots'} stay empty until the rotation starts. ${g.best
+        ? `Filling ${cap(s)} alone doesn't pay: the best fruit, ${esc(g.best.crop.name)} (planted day ${g.best.day}, cut down at the end of ${cap(s)}), would lose ${money(-g.best.profit / g.best.plots)} a plot, as a seedling costs more than one season of fruit brings in.`
+        : `No seedling fruit at your rank gives a harvest in ${cap(s)} from day ${firstDay(s)}.`}</p>`).join('');
     }
     const bestRot = split ? (seed ? seed.splitPlan.pref : 'spring') : plan.rot;
     const head = `${split ? '<th>Plots</th>' : ''}<th>Seasons</th><th>Fruit</th><th>Fertilizer</th><th>Harvests</th><th>Fruits</th><th>Cost</th><th title="Expected sales at your seedling upgrade, fertilizer and Quality Crop skill (hand harvest)">Sales (average)</th><th>Profit</th>`;
@@ -1871,7 +1888,7 @@
             parts.push(`<div class="m-note">Day ${r.day}: plant ${esc(items.join(', '))}</div>`);
           }
           if (row.days.length) parts.push(`<div class="m-days">Harvest ${row.days.join(', ')}</div>`);
-          parts.push(row.nextYear ? `<div class="m-note keep">Leave planted \u2192 ${cap(nextSeason(view))} next year</div>` : row.isLast ? '<div class="m-note">Withers after day 28</div>' : `<div class="m-note keep">Leave planted \u2192 ${cap(nextSeason(view))}</div>`);
+          parts.push(row.bridge ? '<div class="m-note">Cut down after day 28 (filler)</div>' : row.nextYear ? `<div class="m-note keep">Leave planted \u2192 ${cap(nextSeason(view))} next year</div>` : row.isLast ? '<div class="m-note">Withers after day 28</div>' : `<div class="m-note keep">Leave planted \u2192 ${cap(nextSeason(view))}</div>`);
           parts.push(`<div class="m-profit ${signClass(row.profit)}">${money(row.profit)}</div>`);
           c = { body: `<div class="m-crop">${esc(r.crop.name)}${row.kind === 'cont' ? ' <span class="m-tag">carried</span>' : ''}</div>${parts.join('')}`, hue: hueStyle(r.crop) };
         }
