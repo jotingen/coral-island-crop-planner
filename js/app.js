@@ -37,8 +37,8 @@
     revenue: (x) => x.r.revenue,
     profit: (x) => x.r.profit,
     procProfit: (x) => x.r.procProfit,
+    procProfitPerDay: (x) => x.r.procProfitPerDay,
     profitPerDay: (x) => x.r.profitPerDay,
-    delta: (x) => x.delta,
   };
 
   // ---------- State ----------
@@ -431,8 +431,7 @@
 
     const rows = D.PROCESS_ITEMS.filter((crop) => crop.seasons.includes(c.season)).map((crop) => {
       const r = simulate(crop, c.season, c.day, c.tiles, c.fertilizer);
-      const base = c.fertilizer === 'none' ? r : simulate(crop, c.season, c.day, c.tiles, 'none');
-      return { crop, r, delta: r.profit - base.profit, locked: !C.rankAllows(crop.rank, state.settings.rank) };
+      return { crop, r, locked: !C.rankAllows(crop.rank, state.settings.rank) };
     }).filter((x) => c.showLocked || !x.locked);
 
     const key = SORTERS[c.sortKey] ? c.sortKey : 'profitPerDay';
@@ -448,7 +447,7 @@
       th.classList.toggle('sorted-desc', th.dataset.sort === key && c.sortDir === -1);
     });
 
-    $('#compareTable tbody').innerHTML = rows.map(({ crop, r, delta, locked }) => {
+    $('#compareTable tbody').innerHTML = rows.map(({ crop, r, locked }) => {
       const multi = crop.seasons.length > 1 ? `<span class="badge" title="Grows in ${crop.seasons.map(cap).join(' and ')}">${crop.seasons.map((s) => SEASON_ABBR[s]).join('+')}</span>` : '';
       const none = !r.harvestDays.length;
       return `<tr class="${locked ? 'locked' : ''}">
@@ -464,7 +463,7 @@
         <td class="${signClass(r.profit)}">${money(r.profit)}</td>
         <td class="${signClass(r.procProfit)}">${money(r.procProfit)}<div class="hint">${r.procPlan.steps.length ? esc(r.procPlan.steps[r.procPlan.steps.length - 1].name) : 'raw'}</div></td>
         <td class="${signClass(r.profitPerDay)}">${r.profitPerDay.toFixed(2)}</td>
-        <td class="${signClass(delta)}">${c.fertilizer === 'none' ? '—' : (delta > 0 ? '+' : '') + money(delta)}</td>
+        <td class="${signClass(r.procProfitPerDay)}">${r.procProfitPerDay.toFixed(2)}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="13">No crops available. Try another season or tick "Show crops above my rank".</td></tr>';
   }

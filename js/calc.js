@@ -114,9 +114,11 @@
     result.profit = result.revenue - result.cost;
     // If every item became its best product (same quality as the crop), before machine costs.
     result.procPricePerItem = expectedPrice(result.procPlan.prices, seedUpgrade, qFert, opts.qualitySkill);
-    result.procProfit = ((revenue * result.procPricePerItem) / (result.pricePerItem || 1) - cost) * tiles;
+    const procPerTile = (revenue * result.procPricePerItem) / (result.pricePerItem || 1) - cost;
+    result.procProfit = procPerTile * tiles;
     result.daysUsed = lastDay - day + 1;
     result.profitPerDay = result.perTile.profit / result.daysUsed;
+    result.procProfitPerDay = procPerTile / result.daysUsed;
     return result;
   }
 

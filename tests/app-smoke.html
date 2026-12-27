@@ -46,6 +46,8 @@
       const hdr = [...doc.querySelectorAll('#compareTable thead th')].map((th) => th.textContent);
       const procCol = hdr.indexOf('Processed profit');
       const cauliRow = [...doc.querySelectorAll('#compareTable tbody tr')].find((tr) => /^Cauliflower/.test(tr.cells[0].textContent));
+      check('compare drops vs no fert and has processed per day', !hdr.some((h) => /vs no fert/.test(h)) && hdr[hdr.length - 1] === 'Processed/tile/day'
+        && Math.abs(parseFloat(cauliRow.cells[hdr.length - 1].textContent) * 28 - parseFloat(cauliRow.cells[procCol].textContent.replace(/,/g, '')) / w.document.querySelector('#cmpTiles').value) < 1, cauliRow && cauliRow.cells[hdr.length - 1].textContent);
       check('compare shows processed profit', procCol > 0 && /Kimchi/i.test(cauliRow.cells[procCol].textContent)
         && parseFloat(cauliRow.cells[procCol].textContent.replace(/,/g, '')) > parseFloat(cauliRow.cells[hdr.indexOf('Profit')].textContent.replace(/,/g, '')), cauliRow && cauliRow.cells[procCol].textContent);
       check('no My plan tab or + Plan buttons', !doc.querySelector('[data-tab="plan"]') && !doc.querySelector('#tab-plan') && !doc.querySelector('#compareTable button'), '');
