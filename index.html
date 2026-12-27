@@ -59,7 +59,7 @@
             <label class="check"><input id="autoSfh" type="checkbox" checked> Auto SFH</label>
           </div>
           <div class="field-row">
-            <label class="field" title="2×2 tilled plots for seedling fruit plants, kept separate from the sprinklers. Each plot holds one plant (4 tiles to water and fertilize). The fruit plan is under 'Fruit plant plots' below the farm">Fruit plant plots (2×2) <input id="fruitPlots" type="number" min="0" max="1000" step="1" value="0"></label>
+            <label class="field" title="2×2 tilled plots for seedling fruit plants, kept separate from the sprinklers. Each plot holds one plant (4 tiles to water and fertilize). They show on the farm map and count in the farm's costs, profits and gold limits; the fruit plan is under 'Seedling plots' below the farm">Seedling plots (2×2) <input id="fruitPlots" type="number" min="0" max="1000" step="1" value="0"></label>
           </div>
           <details class="help"><summary>How groups work</summary>
             <p class="hint">Each group is a rectangle of one sprinkler type. Sprinklers are named by position: column letter + row number (B3 = 2nd column, 3rd row);
@@ -129,7 +129,7 @@
       <div id="farmGuide"></div>
       <div id="farmShop"></div>
       <details id="fruitDetails" class="guide">
-        <summary>Fruit plant plots (seedlings)<span id="fruitSummary"></span></summary>
+        <summary>Seedling plots<span id="fruitSummary"></span></summary>
         <div id="fruitPlan"></div>
       </details>
       <details id="farmDetails" class="guide">

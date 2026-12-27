@@ -423,9 +423,10 @@
       check('unticking All hides all crops', procCrops().length === 0, procCrops().length);
       tickBox('#procCropFilter', '__all', true);
 
-      // Fruit plant plots: two plantings a year on the plots, best fruit per pair of seasons.
+      // Seedling plots: two plantings a year on the plots, best fruit per pair of seasons.
       $('#setRank').value = 'S'; fire($('#setRank'), 'change');
-      check('no fruit plan without plots', !doc.querySelector('.fruit-plan'), '');
+      check('no fruit plan without plots', !doc.querySelector('.fruit-plan') && !doc.querySelector('.map-seed'), '');
+      const costBefore = amount(costRow().querySelectorAll('td')[4].textContent);
       $('#fruitPlots').value = '3'; fire($('#fruitPlots'), 'change');
       const fruitRows = () => [...doc.querySelectorAll('.fruit-plan tbody tr')];
       const fruitProfit = () => fruitRows().map((tr) => amount(tr.lastElementChild.textContent));
@@ -433,6 +434,19 @@
       check('fruit plots plan two plantings a year', fruitRows().length === 2 && fruitRows().every((tr) => /12 ×2/.test(tr.textContent) && /72/.test(tr.children[4].textContent))
         && Math.abs(fruitProfit()[0] + fruitProfit()[1] - fruitYear()) <= 2 && /3 plots/.test($('#fruitSummary').textContent), fruitRows().map((tr) => tr.textContent.replace(/\s+/g, ' ')).join(' / '));
       const bestYear = fruitYear();
+      const seedYear = amount(doc.querySelector('.farm-costs tr.seed-profit td:last-child').textContent);
+      const seedSpend = amount(costRow().querySelectorAll('td')[4].textContent) - costBefore;
+      check('seedling plots count in the farm costs and profit', seedYear > 0 && seedYear <= bestYear && seedSpend > 0, `${seedYear} vs ${bestYear}, cost +${seedSpend}`);
+      const viewWas = w.JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.view;
+      doc.querySelector('[data-map-view="year"]').click();
+      const seedCell = () => doc.querySelector('.map-seed .m-cell');
+      const fruitNames = fruitRows().map((tr) => tr.querySelector('.hint').textContent);
+      check('seedling plots drawn on the farm map', seedCell() && seedCell().querySelectorAll('.m-line').length === 4 && fruitNames.every((n) => seedCell().textContent.includes(n)), seedCell() && seedCell().textContent);
+      const plantSeason = doc.querySelector('[data-fruit-pick]').dataset.fruitPick;
+      doc.querySelector(`[data-map-view="${plantSeason}"]`).click();
+      check('seedling map cell shows the planting', /plant 3 .* seedlings/.test(seedCell().textContent) && /Leave planted/.test(seedCell().textContent), seedCell().textContent);
+      check('seedlings in the guide and shopping plan', /seedling plots/.test($('#farmGuide').textContent) && /seedlings/.test($('#farmShop').textContent), '');
+      doc.querySelector(`[data-map-view="${viewWas}"]`)?.click();
       const otherRot = ['spring', 'summer'].find((r) => !doc.querySelector(`[data-fruit-pick="${r}"]`));
       $('#fruitRotation').value = otherRot; fire($('#fruitRotation'), 'change');
       check('best rotation earns the most', fruitYear() <= bestYear && doc.querySelector(`[data-fruit-pick="${otherRot}"]`), `${fruitYear()} vs ${bestYear}`);
