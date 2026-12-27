@@ -427,6 +427,8 @@
 
     run().catch((e) => check('test run threw', false, e && e.stack || String(e))).finally(() => {
       try { restore(); } catch (e) { /* ignore */ }
+      // Unload the app so nothing left in it can autosave over the restored data.
+      document.getElementById('app').src = 'about:blank';
       const failed = results.filter((r) => !r.ok);
       out.textContent = `${failed.length ? 'FAIL' : 'PASS'} ${results.length - failed.length}/${results.length}\n` +
         failed.map((r) => `  x ${r.name}: ${r.detail}`).join('\n');
