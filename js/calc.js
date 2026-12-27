@@ -54,6 +54,9 @@
 
   // Simulate one planting. Day numbers are relative: day 1 is day 1 of the planting season,
   // day 29 is day 1 of the next season, and so on.
+  // Fruit plants (crop.plotTiles = 4) fill several tiles each and give crop.yield items per harvest;
+  // seedsBought, fertilizerUsed and harvests count per plant, while money is per tile (x tiles).
+  // Their fertilizer goes on every tile of the plot.
   function simulate(crop, opts) {
     const fert = opts.fertilizer || { id: 'none', kind: 'none', cost: 0 };
     const tiles = Math.max(0, opts.tiles == null ? 1 : opts.tiles);
@@ -101,8 +104,10 @@
     result.priceVar = priceVariance(crop.sell, seedUpgrade, qFert, opts.qualitySkill);
     // For reference only (processing stations): the crop's most valuable artisan product.
     result.procPlan = sellPlan(crop.id, 'best');
-    const revenue = result.harvestDays.length * result.pricePerItem;
-    const cost = result.seedsBought * crop.seed + result.fertilizerUsed * fert.cost;
+    const plot = crop.plotTiles || 1;
+    result.itemsPerHarvest = crop.yield || 1;
+    const revenue = (result.harvestDays.length * result.itemsPerHarvest * result.pricePerItem) / plot;
+    const cost = (result.seedsBought * crop.seed) / plot + result.fertilizerUsed * fert.cost;
     result.perTile = { revenue, cost, profit: revenue - cost };
     result.revenue = revenue * tiles;
     result.cost = cost * tiles;
@@ -181,7 +186,7 @@
   function sellPlan(cropId, mode) {
     const key = `${cropId}|${mode}`;
     if (sellPlans[key]) return sellPlans[key];
-    const crop = D.CROPS_BY_ID[cropId];
+    const crop = D.PROCESS_ITEMS_BY_ID[cropId];
     let plan = { steps: [], prices: tierPricesOf(crop.sell) };
     if (mode === 'best') {
       const byTier = D.QUALITY_TIERS.map((t) => processChains(cropId, t.mult));

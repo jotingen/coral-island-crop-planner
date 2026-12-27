@@ -40,7 +40,8 @@
       const cmpRows = doc.querySelectorAll('#compareTable tbody tr').length;
       check('compare shows rank F spring crops', cmpRows === 6, `rows=${cmpRows}`);
       $('#cmpShowLocked').checked = true; fire($('#cmpShowLocked'), 'change');
-      check('show locked adds crops', doc.querySelectorAll('#compareTable tbody tr').length === 16, '');
+      check('show locked adds crops and seedling fruits', doc.querySelectorAll('#compareTable tbody tr').length === 22
+        && [...doc.querySelectorAll('#compareTable tbody tr')].filter((tr) => /seedling 2×2/.test(tr.textContent)).length === 6, doc.querySelectorAll('#compareTable tbody tr').length);
 
       check('no My plan tab or + Plan buttons', !doc.querySelector('[data-tab="plan"]') && !doc.querySelector('#tab-plan') && !doc.querySelector('#compareTable button'), '');
 
@@ -422,6 +423,25 @@
       tickBox('#procCropFilter', '__all', false);
       check('unticking All hides all crops', procCrops().length === 0, procCrops().length);
       tickBox('#procCropFilter', '__all', true);
+
+      // Fruit plant plots: two plantings a year on the plots, best fruit per pair of seasons.
+      $('#setRank').value = 'S'; fire($('#setRank'), 'change');
+      check('no fruit plan without plots', !doc.querySelector('.fruit-plan'), '');
+      $('#fruitPlots').value = '3'; fire($('#fruitPlots'), 'change');
+      const fruitRows = () => [...doc.querySelectorAll('.fruit-plan tbody tr')];
+      const fruitProfit = () => fruitRows().map((tr) => amount(tr.lastElementChild.textContent));
+      const fruitYear = () => amount(doc.querySelector('.fruit-plan tfoot td').textContent);
+      check('fruit plots plan two plantings a year', fruitRows().length === 2 && fruitRows().every((tr) => /12 ×2/.test(tr.textContent) && /72/.test(tr.children[4].textContent))
+        && Math.abs(fruitProfit()[0] + fruitProfit()[1] - fruitYear()) <= 2 && /3 plots/.test($('#fruitSummary').textContent), fruitRows().map((tr) => tr.textContent.replace(/\s+/g, ' ')).join(' / '));
+      const bestYear = fruitYear();
+      const otherRot = ['spring', 'summer'].find((r) => !doc.querySelector(`[data-fruit-pick="${r}"]`));
+      $('#fruitRotation').value = otherRot; fire($('#fruitRotation'), 'change');
+      check('best rotation earns the most', fruitYear() <= bestYear && doc.querySelector(`[data-fruit-pick="${otherRot}"]`), `${fruitYear()} vs ${bestYear}`);
+      const pk = doc.querySelector(`[data-fruit-pick="${otherRot}"]`);
+      pk.value = 'none'; fire(pk, 'change');
+      check('a pair can be left empty', fruitRows()[0].children.length === 3 || fruitRows()[0].querySelector('td[colspan]'), '');
+      $('#setRank').value = 'F'; $('#fruitRotation').value = 'best'; fire($('#fruitRotation'), 'change'); fire($('#setRank'), 'change');
+      check('fruit needs rank E', /Needs town rank/.test(doc.querySelector('.fruit-plan')?.textContent || ''), doc.querySelector('#fruitPlan').textContent.slice(0, 200));
 
       check('no page errors', errors.length === 0, errors.join('; '));
 

@@ -55,7 +55,7 @@
       compare: { season: 'spring', day: 1, tiles: 1, fertilizer: 'none', showLocked: false, sortKey: 'profitPerDay', sortDir: -1 },
       process: { quality: 'osmium', sort: 'pct', hideSeasons: [], hideCrops: [] },
       fertilizers: defaultFertilizers(),
-      farm: { groups: [defaultGroup()], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), view: 'spring', mapMode: 'bulk', mapDay: 1, mapRest: false },
+      farm: { groups: [defaultGroup()], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), fruit: defaultFruit(), view: 'spring', mapMode: 'bulk', mapDay: 1, mapRest: false },
     };
     syncGrid(s.farm);
     return s;
@@ -85,6 +85,13 @@
   function defaultStart() {
     return { mode: 'running', season: 'spring', day: 1, gold: 0, goldFor: 'bulk' };
   }
+
+  // Fruit plant plots (2x2, separate from the sprinklers). picks: fruit per pair of seasons, keyed by the
+  // first season ('best' = most profit at your rank). rotation: which pairs share the plots over a year.
+  function defaultFruit() {
+    return { plots: 0, fertilizer: 'none', rotation: 'best', picks: Object.fromEntries(D.SEASONS.map((s) => [s, 'best'])) };
+  }
+  const FRUIT_ROTATIONS = { spring: ['spring', 'fall'], summer: ['summer', 'winter'] };
 
   // computer: Sturdy computer orders arrive within seconds regardless of shop hours.
   function defaultShop() {
@@ -207,6 +214,14 @@
     s.farm.start.day = clampInt(rst.day, 1, D.SEASON_DAYS, 1);
     s.farm.start.gold = clampInt(rst.gold, 0, 1e9, 0);
     if (rst.goldFor === 'bulk' || rst.goldFor === 'firstDay') s.farm.start.goldFor = rst.goldFor;
+    const rfr = rfarm.fruit || {};
+    s.farm.fruit.plots = clampInt(rfr.plots, 0, 1000, 0);
+    if (rfr.fertilizer === 'best' || D.FERTILIZERS.some((f) => f.id === rfr.fertilizer)) s.farm.fruit.fertilizer = rfr.fertilizer;
+    if (rfr.rotation === 'best' || FRUIT_ROTATIONS[rfr.rotation]) s.farm.fruit.rotation = rfr.rotation;
+    for (const season of D.SEASONS) {
+      const v = (rfr.picks || {})[season];
+      if (v === 'none' || D.SEEDLING_FRUITS.some((f) => f.id === v && f.seasons[0] === season)) s.farm.fruit.picks[season] = v;
+    }
     const rshop = rfarm.shop || {};
     for (const k of ['computer', 'festivalsClosed']) if (typeof rshop[k] === 'boolean') s.farm.shop[k] = rshop[k];
     const okType = (t) => D.SPRINKLERS.some((x) => x.id === t);
@@ -413,7 +428,7 @@
     $('#cmpFert').innerHTML = fertOptions(c.fertilizer);
     $('#cmpShowLocked').checked = c.showLocked;
 
-    const rows = D.CROPS.filter((crop) => crop.seasons.includes(c.season)).map((crop) => {
+    const rows = D.PROCESS_ITEMS.filter((crop) => crop.seasons.includes(c.season)).map((crop) => {
       const r = simulate(crop, c.season, c.day, c.tiles, c.fertilizer);
       const base = c.fertilizer === 'none' ? r : simulate(crop, c.season, c.day, c.tiles, 'none');
       return { crop, r, delta: r.profit - base.profit, locked: !C.rankAllows(crop.rank, state.settings.rank) };
@@ -436,13 +451,13 @@
       const multi = crop.seasons.length > 1 ? `<span class="badge" title="Grows in ${crop.seasons.map(cap).join(' and ')}">${crop.seasons.map((s) => SEASON_ABBR[s]).join('+')}</span>` : '';
       const none = !r.harvestDays.length;
       return `<tr class="${locked ? 'locked' : ''}">
-        <td>${esc(crop.name)} <span class="badge">${esc(crop.type)}</span>${multi}${none ? '<span class="badge warn">won\'t mature</span>' : ''}</td>
+        <td>${esc(crop.name)} <span class="badge">${esc(crop.type)}</span>${multi}${crop.seedling ? '<span class="badge seedling" title="Fruit plant from a seedling: one plant per 2×2 plot, 2 fruits per harvest. Money columns are per tile like the other crops">seedling 2×2</span>' : ''}${none ? '<span class="badge warn">won\'t mature</span>' : ''}</td>
         <td>${crop.rank}</td>
         <td>${r.growth}</td>
         <td>${r.regrow || '—'}</td>
-        <td>${r.harvestDays.length}</td>
+        <td>${r.harvestDays.length}${r.itemsPerHarvest > 1 ? ` <span class="hint">×${r.itemsPerHarvest}</span>` : ''}</td>
         <td>${none ? '—' : `${SEASON_ABBR[r.harvests[0].season]} ${r.harvests[0].day}`}</td>
-        <td>${r.seedsBought}</td>
+        <td>${crop.seedling ? `${r.seedsBought} per 2×2` : r.seedsBought}</td>
         <td>${money(r.cost)}</td>
         <td>${money(r.revenue)}</td>
         <td class="${signClass(r.profit)}">${money(r.profit)}</td>
@@ -1377,6 +1392,89 @@
     $('#farmGuide').innerHTML = renderGuide(all);
     $('#farmShop').innerHTML = renderShop(all);
     $('#farmMap').innerHTML = renderMap(all);
+    renderFruit();
+  }
+
+  // ---------- Fruit plant plots ----------
+
+  // One pair of seasons on the fruit plots: planted day 1 of `season`, withers after the second season.
+  function fruitPair(season) {
+    const fr = state.farm.fruit;
+    const tiles = fr.plots * 4;
+    const pool = D.SEEDLING_FRUITS.filter((f) => f.seasons[0] === season);
+    const ferts = fr.fertilizer === 'best' ? D.FERTILIZERS.map((f) => f.id) : [fr.fertilizer];
+    const run = (fruit) => ferts.map((fid) => C.simulate(fruit, {
+      season, day: 1, tiles, maxSeasons: 2, fertilizer: fertilizer(fid),
+      seedUpgrade: state.settings.seedUpgrade, reapplyFertilizer: true, qualitySkill: state.settings.qualitySkill,
+    })).reduce((a, b) => (b.perTile.profit > a.perTile.profit ? b : a));
+    const pick = fr.picks[season];
+    let r = null;
+    if (pick === 'best') {
+      for (const f of pool.filter((x) => C.rankAllows(x.rank, state.settings.rank))) {
+        const x = run(f);
+        if (!r || x.perTile.profit > r.perTile.profit) r = x;
+      }
+    } else if (pick !== 'none') r = run(D.SEEDLING_FRUITS.find((f) => f.id === pick));
+    return { season, pool, pick, r, needRank: pool.length ? pool[0].rank : '' };
+  }
+
+  function fruitPlan() {
+    const pairs = Object.fromEntries(D.SEASONS.map((s) => [s, fruitPair(s)]));
+    const total = (rot) => FRUIT_ROTATIONS[rot].reduce((a, s) => a + (pairs[s].r ? pairs[s].r.profit : 0), 0);
+    const rot = state.farm.fruit.rotation !== 'best' ? state.farm.fruit.rotation : (total('summer') > total('spring') ? 'summer' : 'spring');
+    return { pairs, rot, used: FRUIT_ROTATIONS[rot].map((s) => pairs[s]), year: total(rot), other: total(rot === 'spring' ? 'summer' : 'spring') };
+  }
+
+  function renderFruit() {
+    const fr = state.farm.fruit;
+    const plan = fruitPlan();
+    const pairName = (s) => `${cap(s)}–${cap(D.SEASONS[(D.SEASONS.indexOf(s) + 1) % 4])}`;
+    const rotName = (rot) => FRUIT_ROTATIONS[rot].map(pairName).join(' then ');
+    const body = plan.used.map(({ season, pool, pick, r, needRank }) => {
+      const opts = [['best', 'Best at my rank'], ['none', 'Nothing']].concat(pool.map((f) => [f.id, f.name + (C.rankAllows(f.rank, state.settings.rank) ? '' : ` (rank ${f.rank})`)]));
+      const sel = `<select data-fruit-pick="${season}" aria-label="Fruit for ${pairName(season)}">${options(opts, pick)}</select>`;
+      if (!r) return `<tr><td class="left">${pairName(season)}</td><td class="left">${sel}${pick === 'best' ? `<div class="hint">Needs town rank ${needRank}</div>` : ''}</td><td colspan="6"></td></tr>`;
+      const sales = r.revenue;
+      const bySeason = r.seasons.map((s) => `${cap(s)} ${money(r.harvests.filter((h) => h.season === s).length * r.itemsPerHarvest * r.pricePerItem * fr.plots)}`).join(', ');
+      return `<tr>
+        <td class="left">${pairName(season)}</td>
+        <td class="left">${sel}${pick === 'best' ? `<div class="hint">${esc(r.crop.name)}</div>` : ''}</td>
+        <td>${esc(r.fertilizer.kind === 'none' ? 'None' : r.fertilizer.name)}</td>
+        <td>${r.harvestDays.length} <span class="hint">×${r.itemsPerHarvest}</span><div class="hint">first ${cap(r.harvests[0].season)} ${r.harvests[0].day}</div></td>
+        <td>${money(r.harvestDays.length * r.itemsPerHarvest * fr.plots)}</td>
+        <td>${money(r.cost)}<div class="hint">${cap(season)} day 1</div></td>
+        <td>${money(sales)}<div class="hint">${bySeason}</div></td>
+        <td class="${signClass(r.profit)}">${money(r.profit)}</td>
+      </tr>`;
+    }).join('');
+    $('#fruitSummary').textContent = fr.plots ? `: ${fr.plots} plots, ${money(plan.year)} a year` : '';
+    $('#fruitPlan').innerHTML = `<div class="controls">
+        <label title="2×2 tilled plots for fruit plants. Each plot holds one plant (4 tiles to water and fertilize)">2×2 plots <input id="fruitPlots" type="number" min="0" max="1000" step="1" value="${fr.plots}"></label>
+        <label title="Applied to all 4 tiles of every plot when planting">Fertilizer <select id="fruitFert">${fertOptions(fr.fertilizer, false, true)}</select></label>
+        <label title="A fruit plant lives for two seasons, so each plot holds two plantings a year. Best: whichever rotation earns more">Rotation <select id="fruitRotation">${options([['best', `Best (${rotName(plan.rot)})`], ['spring', rotName('spring')], ['summer', rotName('summer')]], fr.rotation)}</select></label>
+      </div>
+      ${fr.plots ? `<div class="table-wrap"><table class="data narrow fruit-plan">
+        <thead><tr><th>Seasons</th><th>Fruit</th><th>Fertilizer</th><th>Harvests</th><th>Fruits</th><th>Cost</th><th title="Expected sales at your seed upgrade, fertilizer and Quality Crop skill (hand harvest)">Sales (average)</th><th>Profit</th></tr></thead>
+        <tbody>${body}</tbody>
+        <tfoot><tr><th class="left" colspan="7">Year${state.farm.fruit.rotation === 'best' ? '' : ` <span class="hint">(other rotation: ${money(plan.other)})</span>`}</th><td class="${signClass(plan.year)}"><strong>${money(plan.year)}</strong></td></tr></tfoot>
+      </table></div>` : ''}
+      <p class="hint">Fruit plants come from seedlings: 10 days to grow, then 2 fruits every 4 days until they wither after their second season. Plantings go in on day 1 of their first season.
+        Water all 4 tiles of each plot every day (by hand, or put the plots under sprinklers you leave out of the groups above). Seedling quality uses your seed upgrade setting.
+        These plots are not included in the sprinkler totals above.</p>`;
+  }
+
+  function bindFruit() {
+    $('#fruitPlan').addEventListener('change', (e) => {
+      const fr = state.farm.fruit;
+      const t = e.target;
+      if (t.id === 'fruitPlots') fr.plots = clampInt(t.value, 0, 1000, 0);
+      else if (t.id === 'fruitFert') fr.fertilizer = t.value;
+      else if (t.id === 'fruitRotation') fr.rotation = t.value;
+      else if (t.dataset.fruitPick) fr.picks[t.dataset.fruitPick] = t.value;
+      else return;
+      persist();
+      renderFruit();
+    });
   }
 
   // Profit after the next season's supplies, and with "Each season pays for the next" the safe sales
@@ -2077,6 +2175,7 @@ $('#farmMap').addEventListener('click', (e) => {
 
   bindSettings();
   bindFarm();
+  bindFruit();
   bindCompare();
   bindAssumptions();
   bindProcess();

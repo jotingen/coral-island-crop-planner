@@ -105,8 +105,9 @@
     ['Tea leaf', 'Herb', 'C', 11, 0, 25, 68, 'winter'],
   ];
 
-  // Fruit plants grown from seedlings (2x2 tilled plot, 10 days, then fruit every 4 days in their two
-  // seasons). Only listed on the Processing tab; the farm planner covers seed crops.
+  // Fruit plants grown from seedlings: a 2x2 tilled plot (4 tiles to water and fertilize), 10 days to
+  // grow, then 2 fruits every 4 days until they wither after their two seasons. Listed on Compare and
+  // Processing, and planned as separate fruit plots on the Farm tab (not under sprinklers).
   // [name, town rank, seedling price, base sell price, seasons] (official wiki / Fandom "Fruit plant").
   const SEEDLING_ROWS = [
     ['Banana', 'E', 800, 50, 'spring,summer'],
@@ -131,6 +132,7 @@
 
   const SEEDLING_FRUITS = SEEDLING_ROWS.map(([name, rank, seed, sell, seasons]) => ({
     id: slug(name), name, type: 'Fruit', rank, seed, sell, seasons: seasons.split(','), seedling: true,
+    growth: 10, regrow: 4, yield: 2, plotTiles: 4,
   }));
   // Everything the Processing tab lists: seed crops and seedling fruits.
   const PROCESS_ITEMS = CROPS.concat(SEEDLING_FRUITS).sort((a, b) => a.name.localeCompare(b.name));

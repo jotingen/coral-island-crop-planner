@@ -50,6 +50,9 @@
       check('seedling fruits are processed but not farm crops', D.SEEDLING_FRUITS.length === 12 && D.SEEDLING_FRUITS.every((c) => !D.CROPS_BY_ID[c.id] && C.processChains(c.id, 1).length), '');
       check('banana osmium jam/juice>wine', prices('banana', 2) === '165|220>990', prices('banana', 2));
       check('cocoa bean only makes chocolate powder', prices('cocoa-bean', 1) === '170' && prices('cocoa-bean', 2) === '340', prices('cocoa-bean', 1));
+      const ban = C.simulate(D.PROCESS_ITEMS_BY_ID['banana'], { season: 'spring', day: 1, tiles: 8, maxSeasons: 2, fertilizer: { id: 'fert1', kind: 'quality', cost: 7 } });
+      check('fruit plant: 10 days, every 4, 2 fruits, 4 tiles', ban.harvestDays.length === 12 && ban.harvests[0].day === 11 && ban.harvests[11].season === 'summer' && ban.itemsPerHarvest === 2
+        && ban.seedsBought === 1 && Math.abs(ban.perTile.revenue - 12 * 2 * ban.pricePerItem / 4) < 1e-9 && ban.perTile.cost === 800 / 4 + 7 && Math.abs(ban.profit - ban.perTile.profit * 8) < 1e-9, JSON.stringify(ban.perTile));
 
       const plan = (id) => C.sellPlan(id, 'best').steps.map((s) => s.name).join('>');
       check('melon best product is wine', plan('melon') === 'Melon juice>Melon wine' && C.sellPlan('melon', 'best').prices[4] === 4615, plan('melon'));
