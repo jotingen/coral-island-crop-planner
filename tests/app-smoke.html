@@ -156,12 +156,24 @@
       check('guide: nothing missing when covered', !/Not grown/.test(guideCard('Spring')), '');
 
       doc.querySelector('[data-map-view="spring"]').click();
+      // Bulk cells say which sprinklers switch to a finisher on day 21; used to check the day 21 view.
+      const bulkCells = new Map([...doc.querySelectorAll('#farmMap .m-cell')].map((c) => [c.dataset.goto, c]));
+      const switch21 = new Map([...bulkCells].map(([id, c]) => [id, (c.textContent.match(/Day 21: (?:slot 2 )?\u2192 ([A-Za-z ]+?) \(/) || [])[1]]).filter(([, crop]) => crop));
       doc.querySelector('[data-map-mode="daily"]').click();
       const dayTabs = [...doc.querySelectorAll('[data-map-day]')].map((b) => b.textContent);
       check('day-by-day map has a tab per planting day', dayTabs[0] === 'Day 1' && dayTabs.includes('Day 21'), dayTabs.join());
       doc.querySelector('[data-map-day="21"]').click();
-      const active = [...doc.querySelectorAll('#farmMap .m-cell:not(.m-idle)')].map((c) => c.textContent);
-      check('day 21 shows the potato finisher as an SFH top-up', active.length > 0 && active.length < 8 && active.some((t) => /Potato/.test(t) && /Top up SFH/.test(t)), active.join('|').slice(0, 200));
+      const cells21 = [...doc.querySelectorAll('#farmMap .m-cell')];
+      const active21 = cells21.filter((c) => !c.classList.contains('m-idle'));
+      const crop21 = (c) => c.querySelector('.m-crop').textContent;
+      const mainCrop = (id) => bulkCells.get(id).querySelector('.m-crop').textContent.replace(/ carried$/, '');
+      const wrong21 = active21.filter((c) => !/(Load|Top up) SFH:|Plant:/.test(c.textContent) || ![switch21.get(c.dataset.goto), mainCrop(c.dataset.goto)].includes(crop21(c)));
+      const missed21 = [...switch21].filter(([id, crop]) => { const c = cells21.find((x) => x.dataset.goto === id); return c.classList.contains('m-idle') || crop21(c) !== crop; });
+      const gold21 = active21.reduce((a, c) => a + Number(c.querySelector('.m-profit').textContent.replace(/[^0-9]/g, '')), 0);
+      const sum21 = Number(doc.querySelector('.map-day-sum b').textContent.replace(/[^0-9]/g, ''));
+      check('day 21 shows every finisher switch', [...switch21.values()].includes('Potato') && !missed21.length, 'missed ' + missed21.map(([id]) => id).join());
+      check('day 21 shows only that day\'s plantings', active21.length && !wrong21.length && active21.length === new Set(active21.map((c) => c.dataset.goto)).size, wrong21.map((c) => c.textContent).join('|').slice(0, 300));
+      check('day 21 cells add up to the day total', gold21 === sum21 && /^\d+ sprinklers?/.test(doc.querySelector('.map-day-sum').textContent.split(': ')[1]) && Number(doc.querySelector('.map-day-sum').textContent.split(': ')[1].match(/\d+/)[0]) === active21.length, gold21 + ' vs ' + sum21);
       doc.querySelector('[data-map-day="1"]').click();
       doc.querySelector('[data-map-rest]').click();
       const springShop = [...doc.querySelectorAll('#farmShop .guide-season')].find((c) => c.querySelector('h4').textContent === 'Spring').querySelector('.g-cost b').textContent;
