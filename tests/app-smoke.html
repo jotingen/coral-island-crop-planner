@@ -433,6 +433,7 @@
       const fruitRows = () => [...doc.querySelectorAll('.fruit-plan tbody tr')];
       const fruitProfit = () => fruitRows().map((tr) => amount(tr.lastElementChild.textContent));
       const fruitYear = () => amount(doc.querySelector('.fruit-plan tfoot td').textContent);
+      const planText0 = () => doc.querySelector('.fruit-plan').textContent;
       check('fruit plots plan two plantings a year', fruitRows().length === 2 && fruitRows().every((tr) => /12 ×2/.test(tr.textContent) && /72/.test(tr.children[4].textContent))
         && Math.abs(fruitProfit()[0] + fruitProfit()[1] - fruitYear()) <= 2 && /3 plots/.test($('#fruitSummary').textContent), fruitRows().map((tr) => tr.textContent.replace(/\s+/g, ' ')).join(' / '));
       const bestYear = fruitYear();
@@ -460,6 +461,17 @@
 
       // Grow every crop: the plots are split so every seedling fruit at your rank gets a plot.
       $('#setRank').value = 'S'; fire($('#setRank'), 'change');
+      // A fresh start keeps the yearly rotation; the last planting of the year carries into next year.
+      const pairs = () => fruitRows().map((tr) => tr.children[0].firstChild.textContent).join(',');
+      const runPairs = pairs();
+      $('#startMode').value = 'fresh'; fire($('#startMode'), 'change');
+      $('#startSeason').value = 'summer'; fire($('#startSeason'), 'change');
+      check('fresh start keeps the yearly seedling rotation', pairs() === runPairs && /carries into next year/.test(planText0()), `${runPairs} vs ${pairs()}`);
+      doc.querySelector('[data-map-view="spring"]').click();
+      check('year-end seedlings stay planted for next year', /next year/.test(doc.querySelector('.map-seed').textContent), doc.querySelector('.map-seed').textContent.slice(0, 200));
+      doc.querySelector(`[data-map-view="${viewWas}"]`)?.click();
+      $('#startSeason').value = 'spring'; fire($('#startSeason'), 'change');
+      $('#startMode').value = 'running'; fire($('#startMode'), 'change');
       $('#autoCover').checked = true; fire($('#autoCover'), 'change');
       for (const sn of ['spring', 'summer', 'fall', 'winter']) { const el = doc.querySelector(`[data-fruit-pick="${sn}"]`); el.value = 'best'; fire(el, 'change'); }
       $('#fruitPlots').value = '6'; fire($('#fruitPlots'), 'change');
