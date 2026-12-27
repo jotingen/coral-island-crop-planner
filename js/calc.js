@@ -160,7 +160,7 @@
   // Processing chains for one crop at a quality multiplier: [{ raw, steps: [{ name, machine,
   // note, price, gain, pct }] }]. gain/pct compare each step with its input.
   function processChains(cropId, mult) {
-    const crop = D.CROPS_BY_ID[cropId];
+    const crop = D.PROCESS_ITEMS_BY_ID[cropId];
     const raw = crop.sell * mult;
     return (D.PROCESSING[cropId] || []).map((chain) => {
       let prev = raw;

@@ -46,6 +46,10 @@
       check('cauliflower pickles>kimchi 280>1400', cauli[0].steps.map((s) => s.price).join('>') === '280>1400' && cauli[0].steps[1].gain === 1120, JSON.stringify(cauli[0].steps));
       check('tomato has no wine', !C.processChains('tomato', 1).some((ch) => ch.steps.length > 1), '');
       check('every crop has a processing option', D.CROPS.every((c) => C.processChains(c.id, 1).length), D.CROPS.filter((c) => !C.processChains(c.id, 1).length).map((c) => c.id).join());
+      const prices = (id, mult) => C.processChains(id, mult).map((ch) => ch.steps.map((st) => st.price).join('>')).join('|');
+      check('seedling fruits are processed but not farm crops', D.SEEDLING_FRUITS.length === 12 && D.SEEDLING_FRUITS.every((c) => !D.CROPS_BY_ID[c.id] && C.processChains(c.id, 1).length), '');
+      check('banana osmium jam/juice>wine', prices('banana', 2) === '165|220>990', prices('banana', 2));
+      check('cocoa bean only makes chocolate powder', prices('cocoa-bean', 1) === '170' && prices('cocoa-bean', 2) === '340', prices('cocoa-bean', 1));
 
       const plan = (id) => C.sellPlan(id, 'best').steps.map((s) => s.name).join('>');
       check('melon best product is wine', plan('melon') === 'Melon juice>Melon wine' && C.sellPlan('melon', 'best').prices[4] === 4615, plan('melon'));

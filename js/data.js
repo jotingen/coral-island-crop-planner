@@ -105,11 +105,35 @@
     ['Tea leaf', 'Herb', 'C', 11, 0, 25, 68, 'winter'],
   ];
 
+  // Fruit plants grown from seedlings (2x2 tilled plot, 10 days, then fruit every 4 days in their two
+  // seasons). Only listed on the Processing tab; the farm planner covers seed crops.
+  // [name, town rank, seedling price, base sell price, seasons] (official wiki / Fandom "Fruit plant").
+  const SEEDLING_ROWS = [
+    ['Banana', 'E', 800, 50, 'spring,summer'],
+    ['Plum', 'E', 1350, 68, 'spring,summer'],
+    ['Rambutan', 'E', 1350, 73, 'spring,summer'],
+    ['Dragonfruit', 'E', 1350, 68, 'summer,fall'],
+    ['Jackfruit', 'E', 1500, 74, 'summer,fall'],
+    ['Papaya', 'E', 1350, 68, 'summer,fall'],
+    ['Cocoa bean', 'C', 1500, 85, 'fall,winter'],
+    ['Lemon', 'C', 1200, 61, 'fall,winter'],
+    ['Pear', 'C', 1350, 68, 'fall,winter'],
+    ['Avocado', 'C', 1000, 59, 'winter,spring'],
+    ['Lychee', 'C', 1500, 79, 'winter,spring'],
+    ['Snake fruit', 'C', 1200, 67, 'winter,spring'],
+  ];
+
   const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   const CROPS = CROP_ROWS.map(([name, type, rank, growth, regrow, seed, sell, seasons]) => ({
     id: slug(name), name, type, rank, growth, regrow, seed, sell, seasons: seasons.split(','),
   })).sort((a, b) => a.name.localeCompare(b.name));
+
+  const SEEDLING_FRUITS = SEEDLING_ROWS.map(([name, rank, seed, sell, seasons]) => ({
+    id: slug(name), name, type: 'Fruit', rank, seed, sell, seasons: seasons.split(','), seedling: true,
+  }));
+  // Everything the Processing tab lists: seed crops and seedling fruits.
+  const PROCESS_ITEMS = CROPS.concat(SEEDLING_FRUITS).sort((a, b) => a.name.localeCompare(b.name));
 
   // Artisan processing (official Coral Island Wiki artisan pages, cross-checked with Fandom).
   // A step's price is mult x (the input's price) + add, or a fixed Basic price scaled by the
@@ -142,8 +166,9 @@
     rice: [[fixed('Sake', 'Keg', 460, 24), { name: 'Aged sake', machine: 'Aging barrel', mult: 3, hours: 72 }], [fixed('Rice flour', 'Mill', 90, 12)], [fixed('Rice vinegar', 'Mason jar', 115, 12)]],
     amaranth: [[fixed('Amaranth flour', 'Mill', 50, 12)]],
     cotton: [[fixed('Cotton cloth', 'Loom', 210, 12)]],
+    'cocoa-bean': [[fixed('Chocolate powder', 'Mill', 170, 3)]],
   };
-  const PROCESSING = Object.fromEntries(CROPS.map((c) => [c.id, (PROCESS_BY_CROP[c.id] || PROCESS_BY_TYPE[c.type] || [])
+  const PROCESSING = Object.fromEntries(PROCESS_ITEMS.map((c) => [c.id, (PROCESS_BY_CROP[c.id] || PROCESS_BY_TYPE[c.type] || [])
     .map((chain) => chain.map((st) => Object.assign({}, st, { name: st.name.replace('{c}', c.name) })))]));
 
   // Watered area excludes the sprinkler's own tile. Lumina sprinklers cover the same areas.
@@ -156,6 +181,8 @@
   const DATA = {
     SEASONS, SEASON_DAYS, RANKS, QUALITY_TIERS, QUALITY_ODDS, SEED_UPGRADES, FERTILIZERS, CROPS, SPRINKLERS, PROCESSING,
     CROPS_BY_ID: Object.fromEntries(CROPS.map((c) => [c.id, c])),
+    SEEDLING_FRUITS, PROCESS_ITEMS,
+    PROCESS_ITEMS_BY_ID: Object.fromEntries(PROCESS_ITEMS.map((c) => [c.id, c])),
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = DATA;

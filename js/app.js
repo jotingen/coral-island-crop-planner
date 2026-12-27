@@ -174,7 +174,7 @@
     if (rp.quality === 'all' || D.QUALITY_TIERS.some((q) => q.id === rp.quality)) s.process.quality = rp.quality;
     if (['name', 'pct', 'gold'].includes(rp.sort)) s.process.sort = rp.sort;
     if (Array.isArray(rp.hideSeasons)) s.process.hideSeasons = rp.hideSeasons.filter((x) => D.SEASONS.includes(x));
-    if (Array.isArray(rp.hideCrops)) s.process.hideCrops = rp.hideCrops.filter((x) => D.CROPS_BY_ID[x]);
+    if (Array.isArray(rp.hideCrops)) s.process.hideCrops = rp.hideCrops.filter((x) => D.PROCESS_ITEMS_BY_ID[x]);
 
     const rf = raw.fertilizers || {};
     for (const f of D.FERTILIZERS) {
@@ -1847,9 +1847,9 @@ $('#farmMap').addEventListener('click', (e) => {
     const p = state.process;
     $('#procQuality').innerHTML = options([['all', 'All qualities'], ...D.QUALITY_TIERS.map((q) => [q.id, q.name])], p.quality);
     $('#procSort').innerHTML = options([['name', 'Crop name'], ['pct', 'Best % gain'], ['gold', 'Most gold gained']], p.sort);
-    const procCrops = D.CROPS.filter((c) => (D.PROCESSING[c.id] || []).length);
+    const procCrops = D.PROCESS_ITEMS.filter((c) => (D.PROCESSING[c.id] || []).length);
     renderChecklist('#procSeasonFilter', 'Seasons', D.SEASONS.map((s) => [s, cap(s)]), p.hideSeasons);
-    renderChecklist('#procCropFilter', 'Crops', procCrops.map((c) => [c.id, c.name]), p.hideCrops);
+    renderChecklist('#procCropFilter', 'Crops', procCrops.map((c) => [c.id, c.seedling ? `${c.name} (seedling)` : c.name]), p.hideCrops);
     const tiers = D.QUALITY_TIERS.filter((q) => p.quality === 'all' || q.id === p.quality);
     const crops = procCrops.filter((c) => !p.hideCrops.includes(c.id) && c.seasons.some((s) => !p.hideSeasons.includes(s))).map((crop) => {
       const rows = [];
@@ -1872,7 +1872,7 @@ $('#farmMap').addEventListener('click', (e) => {
           ? `<td class="left" title="${esc(st.machine + (st.note ? ` - ${st.note}` : ''))}">${esc(st.name)} <span class="proc-machine">(${esc(st.machine)})</span></td><td>${money(st.price)}</td><td>${gain(st.gain, st.pct)}</td>`
           : '<td></td><td></td><td></td>';
       }).join('');
-      return `<tr class="${i === 0 ? 'proc-first' : ''}"><td class="left">${i === 0 ? esc(crop.name) : ''}</td><td class="left">${esc(r.q.name)}</td>
+      return `<tr class="${i === 0 ? 'proc-first' : ''}"><td class="left">${i === 0 ? esc(crop.name) + (crop.seedling ? ' <span class="proc-machine">(seedling)</span>' : '') : ''}</td><td class="left">${esc(r.q.name)}</td>
         <td>${money(Math.round(r.ch.raw))}</td>${steps}<td>${gain(r.total, r.pct)}</td></tr>`;
     }).join('')).join('') || `<tr><td class="left" colspan="${4 + depth * 3}">No crops match the filters.</td></tr>`;
   }
@@ -1907,7 +1907,7 @@ $('#farmMap').addEventListener('click', (e) => {
     $('#procQuality').addEventListener('change', (e) => { state.process.quality = e.target.value; persist(); renderProcess(); });
     $('#procSort').addEventListener('change', (e) => { state.process.sort = e.target.value; persist(); renderProcess(); });
     bindChecklist('#procSeasonFilter', () => [...D.SEASONS], 'hideSeasons');
-    bindChecklist('#procCropFilter', () => D.CROPS.filter((c) => (D.PROCESSING[c.id] || []).length).map((c) => c.id), 'hideCrops');
+    bindChecklist('#procCropFilter', () => D.PROCESS_ITEMS.filter((c) => (D.PROCESSING[c.id] || []).length).map((c) => c.id), 'hideCrops');
     document.addEventListener('click', (e) => {
       for (const d of document.querySelectorAll('.check-filter details[open]')) if (!d.contains(e.target)) d.open = false;
     });
