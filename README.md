@@ -85,3 +85,18 @@ powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1
 
 You can also open either file in a browser to see the results.
 
+## Sprinkler layout solver (optional)
+
+`tools/layout_solver.py` searches for the sprinkler and scarecrow layout that waters the most crop tiles in a field. Sprinkler areas never overlap, scarecrows never sit on a sprinkler area, and every crop tile is inside a scarecrow's range. It needs Python and OR-Tools (`python -m pip install ortools`) and is separate from the planner.
+
+```powershell
+python tools\layout_solver.py --width 40 --height 31 --sprinklers II,III --mode wiggle --scarecrow 19 --time 900 --html layout.html
+```
+
+- `--width`, `--height`: field size in tiles.
+- `--sprinklers`: allowed types (`I`, `II`, `III` or a comma-separated list); add `--require-all` to use every listed type. Grid modes use one grid per type.
+- `--mode`: `free` (anywhere), `grid` (exactly aligned rows and columns) or `wiggle` (a full A1/B2 grid where columns and rows may stagger by up to `--spread` − 1 tiles, default 4).
+- `--scarecrow`: scarecrow range size: 5, 11 or 19.
+- `--time`, `--workers`: solver time limit in seconds and threads. The result says whether it is proven best or gives an upper bound.
+- `--hint`: a `--json` result from an earlier run to start from; for example, an 11×11 result is valid for a 19×19 run.
+- `--json`, `--html`: save the layout. The HTML map labels grid sprinklers A1, B1, ….
