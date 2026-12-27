@@ -51,6 +51,10 @@ Open `index.html` in your browser by double-clicking it.
 
 Browser storage belongs to one browser. Farms saved in Edge won't appear in Chrome, so use Export/Import to move them.
 
+**Save versions.** Saves and exported files carry a save-format version. When the planner changes how farms are stored, older saves are upgraded when the page opens and older files when you import them. Before upgrading browser saves, the planner keeps one copy of the originals. A save or file from a newer version of the planner shows "newer version" and asks before loading, because settings this version doesn't know would be lost.
+
+For developers: `STATE_VERSION` in `js/app.js` is the current format. Bump it when saved data changes shape, and add a `MIGRATIONS` step that converts the previous version. New fields need no step, because missing values get defaults.
+
 ## How it calculates
 
 - Seasons are 28 days. A crop must be ready by day 28 of its last season.

@@ -353,6 +353,8 @@
         && !/Not enough gold/.test($('#status').textContent), $('#status').textContent + fundText('after-next'));
       check('profit after next season shown', doc.querySelectorAll('.sprinkler .after-next').length > 0 && /after \w+ supplies/.test(doc.querySelector('.sprinkler .after-next').textContent)
         && doc.querySelectorAll('tr.after-next td').length === 5, doc.querySelector('.sprinkler .after-next')?.textContent);
+      const afterCells = [...doc.querySelectorAll('tr.after-next td')].map((td) => amount(td.firstChild.textContent));
+      check('profit after supplies summed for the year', afterCells.length === 5 && Math.abs(afterCells.slice(0, 4).reduce((a, x) => a + x, 0) - afterCells[4]) <= 4, afterCells.join());
       $('#autoCarry').checked = true; fire($('#autoCarry'), 'change');
       $('#btnAutoPlan').click();
       check('carried savings never go below zero', doc.querySelector('tr.fund-saved') && !doc.querySelector('tr.fund-saved td.neg') && !doc.querySelector('.fund-short'),
@@ -422,6 +424,24 @@
       tickBox('#procCropFilter', '__all', true);
 
       check('no page errors', errors.length === 0, errors.join('; '));
+
+      // Save versions: older saves are upgraded (originals backed up), newer ones are left alone.
+      const v = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current'));
+      const ver = v.version;
+      const old = Object.assign({}, v, { name: 'Old farm' }); delete old.version;
+      const newer = Object.assign({}, v, { name: 'Future farm', version: ver + 1, futureField: 1 });
+      w.localStorage.setItem('coralIslandPlanner.current', JSON.stringify(old));
+      w.localStorage.setItem('coralIslandPlanner.saves', JSON.stringify({ 'Old farm': { savedAt: '2026-01-01T00:00:00Z', state: old }, 'Future farm': { savedAt: '2026-01-01T00:00:00Z', state: newer } }));
+      w.location.reload();
+      await new Promise((r) => frame.addEventListener('load', r, { once: true }));
+      w = frame.contentWindow;
+      const ls = (k) => JSON.parse(w.localStorage.getItem(k));
+      const up = ls('coralIslandPlanner.saves');
+      check('old saves upgraded to the current version', ver >= 2 && up['Old farm'].state.version === ver && up['Old farm'].state.farm.sprinklers.length === v.farm.sprinklers.length
+        && ls('coralIslandPlanner.current').version === ver, JSON.stringify(up['Old farm'].state.version));
+      check('old saves backed up', !ls('coralIslandPlanner.saves.backup-v1')['Old farm'].state.version, '');
+      check('newer saves left alone and marked', up['Future farm'].state.version === ver + 1 && up['Future farm'].state.futureField === 1
+        && /Future farm \(.*newer version\)/.test(w.document.querySelector('#savedFarms').textContent), w.document.querySelector('#savedFarms').textContent);
       w.localStorage.clear();
     }
 

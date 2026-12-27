@@ -5,7 +5,10 @@
   const C = window.CICalc;
 
   const APP_ID = 'coral-island-crop-planner';
-  const STATE_VERSION = 1;
+  // Save format version. Bump it whenever saved data changes shape, and add a MIGRATIONS step that
+  // turns the previous version's data into the new one (renamed or moved fields, changed meanings).
+  // Added fields need no step: normalizeState fills defaults for anything missing.
+  const STATE_VERSION = 2;
   const KEY_CURRENT = 'coralIslandPlanner.current';
   const KEY_SAVES = 'coralIslandPlanner.saves';
 
@@ -221,6 +224,23 @@
   }
 
 
+  // MIGRATIONS[n] upgrades raw version-n data to version n + 1 (it may change the object in place).
+  // Version 1: every save made before versions were checked. Its fields are a subset of version 2's.
+  const MIGRATIONS = {
+    1: (raw) => raw,
+  };
+
+  // Version a raw save says it is; data without one predates versioning.
+  const versionOf = (raw) => (raw && Number.isInteger(raw.version) && raw.version >= 1 ? raw.version : 1);
+
+  // Upgrade raw saved/imported data to the current format, then validate it.
+  function readState(raw) {
+    if (!raw || typeof raw !== 'object') return normalizeState(raw);
+    let data = JSON.parse(JSON.stringify(raw));
+    for (let v = versionOf(raw); v < STATE_VERSION; v++) data = MIGRATIONS[v](data) || data;
+    return normalizeState(data);
+  }
+
   // ---------- Storage ----------
 
   const storageOk = (() => {
@@ -255,6 +275,22 @@
   }
 
   const getSaves = () => readJson(KEY_SAVES, {}) || {};
+  const KEY_SAVES_BACKUP = (v) => `${KEY_SAVES}.backup-v${v}`;
+
+  // Bring saved farms made by older versions up to the current format. The originals are kept once
+  // per old version under KEY_SAVES_BACKUP(v). Saves from a newer version are left alone.
+  function upgradeSaves() {
+    if (!storageOk) return;
+    const saves = getSaves();
+    const old = Object.keys(saves).filter((n) => saves[n] && versionOf(saves[n].state) < STATE_VERSION);
+    if (!old.length) return;
+    for (const v of new Set(old.map((n) => versionOf(saves[n].state)))) {
+      if (readJson(KEY_SAVES_BACKUP(v), null) == null) writeJson(KEY_SAVES_BACKUP(v), saves);
+    }
+    const upgraded = Object.assign({}, saves);
+    for (const n of old) upgraded[n] = Object.assign({}, saves[n], { state: readState(saves[n].state) });
+    writeJson(KEY_SAVES, upgraded);
+  }
   const persist = () => writeJson(KEY_CURRENT, state);
 
   let statusTimer;
@@ -267,7 +303,10 @@
 
   // ---------- Helpers ----------
 
-  let state = normalizeState(readJson(KEY_CURRENT, null));
+  upgradeSaves();
+  const savedCurrent = readJson(KEY_CURRENT, null);
+  let state = readState(savedCurrent);
+  if (savedCurrent && versionOf(savedCurrent) < STATE_VERSION) persist();
 
   function fertilizer(id) {
     const base = D.FERTILIZERS.find((f) => f.id === id) || D.FERTILIZERS[0];
@@ -1355,7 +1394,7 @@
     const after = {};
     shown.forEach((s, i) => { after[s] = totals[s] - nextCost(i); });
     const label = (i) => `after ${cap(nextOf(i))}${i === 3 && tail != null ? ' (yearly plan)' : ''}`;
-    let rows = `<tr class="after-next"><th class="left" title="The season's profit minus the next season's total cost (seeds and fertilizer bought for it)">Profit after next season's supplies</th>${shown.map((s, i) => `<td class="${idle(s) ? '' : signClass(after[s])}">${money(after[s])}<div class="hint">${idle(s) ? `${cap(nextOf(i))} from savings` : label(i)}</div></td>`).join('')}<td></td></tr>`;
+    let rows = `<tr class="after-next"><th class="left" title="The season's profit minus the next season's total cost (seeds and fertilizer bought for it)">Profit after next season's supplies</th>${shown.map((s, i) => `<td class="${idle(s) ? '' : signClass(after[s])}">${money(after[s])}<div class="hint">${idle(s) ? `${cap(nextOf(i))} from savings` : label(i)}</div></td>`).join('')}${(() => { const t = shown.reduce((a, s) => a + after[s], 0); return `<td class="${signClass(t)}"><strong>${money(t)}</strong></td>`; })()}</tr>`;
     const notes = [];
     let bad = [];
     if (pay) {
@@ -1920,14 +1959,20 @@ $('#farmMap').addEventListener('click', (e) => {
     const saves = getSaves();
     const names = Object.keys(saves).sort((a, b) => a.localeCompare(b));
     $('#savedFarms').innerHTML = names.length
-      ? options(names.map((n) => [n, `${n} (${new Date(saves[n].savedAt).toLocaleDateString()})`]), state.name)
+      ? options(names.map((n) => [n, `${n} (${new Date(saves[n].savedAt).toLocaleDateString()}${versionOf(saves[n].state) > STATE_VERSION ? ', newer version' : ''})`]), state.name)
       : '<option value="">No saved farms</option>';
     for (const id of ['#btnSave', '#btnLoad', '#btnDelete', '#savedFarms']) $(id).disabled = !storageOk;
     $('#btnLoad').disabled = $('#btnDelete').disabled = !storageOk || !names.length;
   }
 
+  // Data from a newer version may hold settings this page doesn't know; they'd be dropped.
+  const newerOk = (raw, what) => versionOf(raw) <= STATE_VERSION
+    || confirm(`${what} was made by a newer version of the planner (save format v${versionOf(raw)}; this page reads up to v${STATE_VERSION}). Settings this page doesn't know will be lost. Load it anyway?`);
+
   function loadState(raw, msg) {
-    state = normalizeState(raw);
+    const from = versionOf(raw);
+    state = readState(raw);
+    if (raw && typeof raw === 'object' && from < STATE_VERSION) msg += ` (upgraded from save format v${from})`;
     persist();
     renderAll();
     setStatus(msg);
@@ -1938,7 +1983,7 @@ $('#farmMap').addEventListener('click', (e) => {
       state.name = $('#farmName').value.trim().slice(0, 60) || 'My farm';
       const saves = getSaves();
       if (saves[state.name] && !confirm(`Overwrite saved farm "${state.name}"?`)) return;
-      saves[state.name] = { savedAt: new Date().toISOString(), state };
+      saves[state.name] = { savedAt: new Date().toISOString(), version: STATE_VERSION, state };
       if (writeJson(KEY_SAVES, saves)) {
         persist();
         renderSaves();
@@ -1949,7 +1994,7 @@ $('#farmMap').addEventListener('click', (e) => {
       const name = $('#savedFarms').value;
       const entry = getSaves()[name];
       if (!entry) return;
-      if (!confirm(`Load "${name}"? Unsaved changes to the current farm will be lost.`)) return;
+      if (!confirm(`Load "${name}"? Unsaved changes to the current farm will be lost.`) || !newerOk(entry.state, `"${name}"`)) return;
       loadState(entry.state, `Loaded "${name}"`);
     });
     $('#btnDelete').addEventListener('click', () => {
@@ -1996,6 +2041,7 @@ $('#farmMap').addEventListener('click', (e) => {
           setStatus('Import failed: not a Coral Island Crop Planner file', true);
           return;
         }
+        if (!newerOk(raw, `"${raw.name || file.name}"`)) return;
         loadState(raw, `Imported "${raw.name || file.name}"`);
       };
       reader.onerror = () => setStatus('Import failed: could not read file', true);
