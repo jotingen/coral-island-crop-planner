@@ -2446,50 +2446,6 @@
     });
   }
 
-  // ---------- Tabs & boot ----------
-
-  function showTab(name) {
-    document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
-    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${name}`));
-    try { sessionStorage.setItem('coralIslandPlanner.tab', name); } catch (e) { /* ignore */ }
-  }
-
-  // Settings, fertilizer costs, loads and imports all change the plan, so the farm is re-planned here.
-  function renderData() {
-    replan();
-    persist();
-    renderFarm();
-    renderCompare();
-    renderAssumptions();
-    renderProcess();
-  }
-
-  function renderAll() {
-    renderSettings();
-    renderData();
-    renderSaves();
-  }
-
-  document.querySelector('.tabs').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-tab]');
-    if (b) showTab(b.dataset.tab);
-  });
-
-  bindSettings();
-  bindFarm();
-  bindFruit();
-  bindCompare();
-  bindAssumptions();
-  bindProcess();
-  bindSaves();
-  bindTheme();
-  renderAll();
-  let initialTab = 'farm';
-  try { initialTab = sessionStorage.getItem('coralIslandPlanner.tab') || 'farm'; } catch (e) { /* ignore */ }
-  if (!document.getElementById(`tab-${initialTab}`)) initialTab = 'farm';
-  showTab(initialTab);
-  if (!storageOk) setStatus('Browser storage is unavailable here. Use Export/Import file to keep your farms.', true);
-})();
   // ---------- Field layout ----------
 
   const LAYOUT_KEY = 'coralIslandPlanner.layout';
@@ -2841,6 +2797,50 @@
     });
   }
 
+  // ---------- Tabs & boot ----------
+
+  function showTab(name) {
+    document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${name}`));
+    try { sessionStorage.setItem('coralIslandPlanner.tab', name); } catch (e) { /* ignore */ }
     if (name === 'layout') renderLayout();
+  }
+
+  // Settings, fertilizer costs, loads and imports all change the plan, so the farm is re-planned here.
+  function renderData() {
+    replan();
+    persist();
+    renderFarm();
+    renderCompare();
+    renderAssumptions();
+    renderProcess();
     renderLayout();
+  }
+
+  function renderAll() {
+    renderSettings();
+    renderData();
+    renderSaves();
+  }
+
+  document.querySelector('.tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]');
+    if (b) showTab(b.dataset.tab);
+  });
+
+  bindSettings();
+  bindFarm();
+  bindFruit();
+  bindCompare();
+  bindAssumptions();
+  bindProcess();
   bindLayout();
+  bindSaves();
+  bindTheme();
+  renderAll();
+  let initialTab = 'farm';
+  try { initialTab = sessionStorage.getItem('coralIslandPlanner.tab') || 'farm'; } catch (e) { /* ignore */ }
+  if (!document.getElementById(`tab-${initialTab}`)) initialTab = 'farm';
+  showTab(initialTab);
+  if (!storageOk) setStatus('Browser storage is unavailable here. Use Export/Import file to keep your farms.', true);
+})();

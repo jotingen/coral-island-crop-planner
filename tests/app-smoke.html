@@ -514,39 +514,6 @@
       check('theme toggle switches and remembers', theme1 !== theme0 && w.localStorage.getItem('coralIslandPlanner.theme') === theme1
         && $('#btnTheme').textContent === (theme1 === 'dark' ? 'Light mode' : 'Dark mode'), `${theme0} -> ${theme1}`);
       $('#btnTheme').click();
-      check('no page errors', errors.length === 0, errors.join('; '));
-
-      // Save versions: older saves are upgraded (originals backed up), newer ones are left alone.
-      const v = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current'));
-      const ver = v.version;
-      const old = Object.assign({}, v, { name: 'Old farm' }); delete old.version;
-      const newer = Object.assign({}, v, { name: 'Future farm', version: ver + 1, futureField: 1 });
-      w.localStorage.setItem('coralIslandPlanner.current', JSON.stringify(old));
-      w.localStorage.setItem('coralIslandPlanner.saves', JSON.stringify({ 'Old farm': { savedAt: '2026-01-01T00:00:00Z', state: old }, 'Future farm': { savedAt: '2026-01-01T00:00:00Z', state: newer } }));
-      w.location.reload();
-      await new Promise((r) => frame.addEventListener('load', r, { once: true }));
-      w = frame.contentWindow;
-      const ls = (k) => JSON.parse(w.localStorage.getItem(k));
-      const up = ls('coralIslandPlanner.saves');
-      check('old saves upgraded to the current version', ver >= 2 && up['Old farm'].state.version === ver && up['Old farm'].state.farm.sprinklers.length === v.farm.sprinklers.length
-        && ls('coralIslandPlanner.current').version === ver, JSON.stringify(up['Old farm'].state.version));
-      check('old saves backed up', !ls('coralIslandPlanner.saves.backup-v1')['Old farm'].state.version, '');
-      check('newer saves left alone and marked', up['Future farm'].state.version === ver + 1 && up['Future farm'].state.futureField === 1
-        && /Future farm \(.*newer version\)/.test(w.document.querySelector('#savedFarms').textContent), w.document.querySelector('#savedFarms').textContent);
-      w.localStorage.clear();
-    }
-
-    run().catch((e) => check('test run threw', false, e && e.stack || String(e))).finally(() => {
-      try { restore(); } catch (e) { /* ignore */ }
-      // Unload the app so nothing left in it can autosave over the restored data.
-      document.getElementById('app').src = 'about:blank';
-      const failed = results.filter((r) => !r.ok);
-      out.textContent = `${failed.length ? 'FAIL' : 'PASS'} ${results.length - failed.length}/${results.length}\n` +
-        failed.map((r) => `  x ${r.name}: ${r.detail}`).join('\n');
-    });
-  </script>
-</body>
-</html>
 
       // Field layout tab: caps groups, warns when too few sprinklers fit, and copies groups to My farm.
       doc.querySelector('button[data-tab="layout"]').click();
@@ -663,7 +630,40 @@
       const layFarm = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm;
       check('field layout copies its groups to My farm', layGroups > 0 && layFarm.groups.length === layGroups && layFarm.sprinklers.length === layCount, `${layGroups} ${layFarm.groups.length} ${layFarm.sprinklers.length} ${layCount}`);
       doc.querySelector('button[data-tab="farm"]').click();
+      check('no page errors', errors.length === 0, errors.join('; '));
+
+      // Save versions: older saves are upgraded (originals backed up), newer ones are left alone.
+      const v = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current'));
+      const ver = v.version;
+      const old = Object.assign({}, v, { name: 'Old farm' }); delete old.version;
+      const newer = Object.assign({}, v, { name: 'Future farm', version: ver + 1, futureField: 1 });
+      w.localStorage.setItem('coralIslandPlanner.current', JSON.stringify(old));
+      w.localStorage.setItem('coralIslandPlanner.saves', JSON.stringify({ 'Old farm': { savedAt: '2026-01-01T00:00:00Z', state: old }, 'Future farm': { savedAt: '2026-01-01T00:00:00Z', state: newer } }));
+      w.location.reload();
+      await new Promise((r) => frame.addEventListener('load', r, { once: true }));
+      w = frame.contentWindow;
       check('field layout remembers the group limit', w.document.querySelector('#layMaxGroups').value === '1', '');
       check('field layout remembers the fewer-groups preference', w.document.querySelector('#layPreferFewer').checked, '');
       check('field layout restores the highlighted farm area', w.document.querySelector('#layFarmArea rect')?.getAttribute('x') === '35'
         && w.document.querySelectorAll('#layFarmArea rect').length === 15, '');
+      const ls = (k) => JSON.parse(w.localStorage.getItem(k));
+      const up = ls('coralIslandPlanner.saves');
+      check('old saves upgraded to the current version', ver >= 2 && up['Old farm'].state.version === ver && up['Old farm'].state.farm.sprinklers.length === v.farm.sprinklers.length
+        && ls('coralIslandPlanner.current').version === ver, JSON.stringify(up['Old farm'].state.version));
+      check('old saves backed up', !ls('coralIslandPlanner.saves.backup-v1')['Old farm'].state.version, '');
+      check('newer saves left alone and marked', up['Future farm'].state.version === ver + 1 && up['Future farm'].state.futureField === 1
+        && /Future farm \(.*newer version\)/.test(w.document.querySelector('#savedFarms').textContent), w.document.querySelector('#savedFarms').textContent);
+      w.localStorage.clear();
+    }
+
+    run().catch((e) => check('test run threw', false, e && e.stack || String(e))).finally(() => {
+      try { restore(); } catch (e) { /* ignore */ }
+      // Unload the app so nothing left in it can autosave over the restored data.
+      document.getElementById('app').src = 'about:blank';
+      const failed = results.filter((r) => !r.ok);
+      out.textContent = `${failed.length ? 'FAIL' : 'PASS'} ${results.length - failed.length}/${results.length}\n` +
+        failed.map((r) => `  x ${r.name}: ${r.detail}`).join('\n');
+    });
+  </script>
+</body>
+</html>
