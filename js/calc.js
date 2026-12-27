@@ -112,6 +112,9 @@
     result.revenue = revenue * tiles;
     result.cost = cost * tiles;
     result.profit = result.revenue - result.cost;
+    // If every item became its best product (same quality as the crop), before machine costs.
+    result.procPricePerItem = expectedPrice(result.procPlan.prices, seedUpgrade, qFert, opts.qualitySkill);
+    result.procProfit = ((revenue * result.procPricePerItem) / (result.pricePerItem || 1) - cost) * tiles;
     result.daysUsed = lastDay - day + 1;
     result.profitPerDay = result.perTile.profit / result.daysUsed;
     return result;

@@ -43,6 +43,11 @@
       check('show locked adds crops and seedling fruits', doc.querySelectorAll('#compareTable tbody tr').length === 22
         && [...doc.querySelectorAll('#compareTable tbody tr')].filter((tr) => /seedling 2×2/.test(tr.textContent)).length === 6, doc.querySelectorAll('#compareTable tbody tr').length);
 
+      const hdr = [...doc.querySelectorAll('#compareTable thead th')].map((th) => th.textContent);
+      const procCol = hdr.indexOf('Processed profit');
+      const cauliRow = [...doc.querySelectorAll('#compareTable tbody tr')].find((tr) => /^Cauliflower/.test(tr.cells[0].textContent));
+      check('compare shows processed profit', procCol > 0 && /Kimchi/i.test(cauliRow.cells[procCol].textContent)
+        && parseFloat(cauliRow.cells[procCol].textContent.replace(/,/g, '')) > parseFloat(cauliRow.cells[hdr.indexOf('Profit')].textContent.replace(/,/g, '')), cauliRow && cauliRow.cells[procCol].textContent);
       check('no My plan tab or + Plan buttons', !doc.querySelector('[data-tab="plan"]') && !doc.querySelector('#tab-plan') && !doc.querySelector('#compareTable button'), '');
 
       // Farm: sprinklers in grid groups, one crop per season.

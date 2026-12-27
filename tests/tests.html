@@ -59,6 +59,9 @@
       check('rice best product is aged sake', plan('rice') === 'Sake>Aged sake', plan('rice'));
       check('flowers become mead via honey', plan('daisy') === 'Daisy honey>Daisy mead' && C.sellPlan('daisy', 'best').prices[0] === 540, plan('daisy') + ' ' + C.sellPlan('daisy', 'best').prices[0]);
       const pm = sim('melon', 'summer', 1);
+      const pm2 = sim('melon', 'summer', 1);
+      check('processed profit uses the best product\'s expected price', Math.abs(pm2.procPricePerItem - C.expectedPrice(C.sellPlan('melon', 'best').prices, 'basic', 'none')) < 1e-9
+        && Math.abs(pm2.procProfit - (pm2.harvestDays.length * pm2.procPricePerItem - pm2.perTile.cost) * pm2.tiles) < 1e-6 && pm2.procProfit > pm2.profit, `${pm2.procProfit} ${pm2.profit}`);
       check('simulate keeps raw price and notes the best product', Math.abs(pm.pricePerItem - C.expectedPrice(233, 'basic', 'none')) < 1e-9 && pm.procPlan.steps.length === 2, `${pm.pricePerItem}`);
 
       // Multi-season crops keep going into the next season.

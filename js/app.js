@@ -36,6 +36,7 @@
     cost: (x) => x.r.cost,
     revenue: (x) => x.r.revenue,
     profit: (x) => x.r.profit,
+    procProfit: (x) => x.r.procProfit,
     profitPerDay: (x) => x.r.profitPerDay,
     delta: (x) => x.delta,
   };
@@ -461,10 +462,11 @@
         <td>${money(r.cost)}</td>
         <td>${money(r.revenue)}</td>
         <td class="${signClass(r.profit)}">${money(r.profit)}</td>
+        <td class="${signClass(r.procProfit)}">${money(r.procProfit)}<div class="hint">${r.procPlan.steps.length ? esc(r.procPlan.steps[r.procPlan.steps.length - 1].name) : 'raw'}</div></td>
         <td class="${signClass(r.profitPerDay)}">${r.profitPerDay.toFixed(2)}</td>
         <td class="${signClass(delta)}">${c.fertilizer === 'none' ? '—' : (delta > 0 ? '+' : '') + money(delta)}</td>
       </tr>`;
-    }).join('') || '<tr><td colspan="12">No crops available. Try another season or tick "Show crops above my rank".</td></tr>';
+    }).join('') || '<tr><td colspan="13">No crops available. Try another season or tick "Show crops above my rank".</td></tr>';
   }
 
   function bindCompare() {
