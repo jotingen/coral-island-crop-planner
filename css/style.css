@@ -316,3 +316,20 @@ details.guide > summary:hover { background: #e3f3ee; }
   .m-crop { font-size: 13px; }
   .map-group .m-group { font-size: 13.5px; }
 }
+/* Map mode toggle and day-by-day bar */
+.seg { display: inline-flex; border: 1px solid #b9d8cf; border-radius: 8px; overflow: hidden; margin-right: 6px; }
+.seg button { border-radius: 0; margin: 0; border: 0; }
+.seg button + button { border-left: 1px solid #b9d8cf; }
+.map-days { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; padding: 8px 10px; background: #eef7f4; border: 1px solid #d3e9e2; border-radius: 10px; }
+.map-days .day-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.map-days .day-tabs button.active { background: #1f6f5c; color: #fff; }
+.map-days [data-map-rest] { margin-left: 6px; }
+.map-days .map-day-sum { margin-left: 4px; }
+.m-cell.m-idle { background: #fafafa; border-color: var(--line); opacity: .6; }
+.m-note.m-quiet { color: #6b7d78; font-style: italic; }
+@media (max-width: 760px) {
+  .map-days .day-tabs { flex-wrap: nowrap; overflow-x: auto; width: 100%; }
+  .map-days [data-map-rest] { margin-left: 0; }
+  .map-days .map-day-sum { flex-basis: 100%; margin-left: 0; }
+}
+.map-days button { white-space: nowrap; }

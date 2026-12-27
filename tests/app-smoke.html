@@ -155,6 +155,20 @@
       check('guide names sprinklers by grid position', /\(A1, B1, C1\)/.test(guideCard('Spring')), guideCard('Spring').slice(0, 200));
       check('guide: nothing missing when covered', !/Not grown/.test(guideCard('Spring')), '');
 
+      doc.querySelector('[data-map-view="spring"]').click();
+      doc.querySelector('[data-map-mode="daily"]').click();
+      const dayTabs = [...doc.querySelectorAll('[data-map-day]')].map((b) => b.textContent);
+      check('day-by-day map has a tab per planting day', dayTabs[0] === 'Day 1' && dayTabs.includes('Day 21'), dayTabs.join());
+      doc.querySelector('[data-map-day="21"]').click();
+      const active = [...doc.querySelectorAll('#farmMap .m-cell:not(.m-idle)')].map((c) => c.textContent);
+      check('day 21 shows the potato finisher as an SFH top-up', active.length > 0 && active.length < 8 && active.some((t) => /Potato/.test(t) && /Top up SFH/.test(t)), active.join('|').slice(0, 200));
+      doc.querySelector('[data-map-day="1"]').click();
+      doc.querySelector('[data-map-rest]').click();
+      const springShop = [...doc.querySelectorAll('#farmShop .guide-season')].find((c) => c.querySelector('h4').textContent === 'Spring').querySelector('.g-cost b').textContent;
+      check('rest of season from day 1 matches spring shopping total', doc.querySelector('.map-day-sum b').textContent === springShop, `${doc.querySelector('.map-day-sum b').textContent} vs ${springShop}`);
+      doc.querySelector('[data-map-rest]').click();
+      doc.querySelector('[data-map-mode="bulk"]').click();
+
       // Two groups: 3x3 of Sprinkler III and 4x2 of Sprinkler II.
       setGrp(0, 'cols', 3); setGrp(0, 'rows', 3);
       $('#btnAddGroup').click();
