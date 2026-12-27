@@ -424,6 +424,8 @@
       tickBox('#procCropFilter', '__all', true);
 
       // Seedling plots: two plantings a year on the plots, best fruit per pair of seasons.
+      const coverWas = $('#autoCover').checked;
+      $('#autoCover').checked = false; fire($('#autoCover'), 'change');
       $('#setRank').value = 'S'; fire($('#setRank'), 'change');
       check('no fruit plan without plots', !doc.querySelector('.fruit-plan') && !doc.querySelector('.map-seed'), '');
       const costBefore = amount(costRow().querySelectorAll('td')[4].textContent);
@@ -455,6 +457,30 @@
       check('a pair can be left empty', fruitRows()[0].children.length === 3 || fruitRows()[0].querySelector('td[colspan]'), '');
       $('#setRank').value = 'F'; $('#fruitRotation').value = 'best'; fire($('#fruitRotation'), 'change'); fire($('#setRank'), 'change');
       check('fruit needs rank E', /Needs town rank/.test(doc.querySelector('.fruit-plan')?.textContent || ''), doc.querySelector('#fruitPlan').textContent.slice(0, 200));
+
+      // Grow every crop: the plots are split so every seedling fruit at your rank gets a plot.
+      $('#setRank').value = 'S'; fire($('#setRank'), 'change');
+      $('#autoCover').checked = true; fire($('#autoCover'), 'change');
+      for (const sn of ['spring', 'summer', 'fall', 'winter']) { const el = doc.querySelector(`[data-fruit-pick="${sn}"]`); el.value = 'best'; fire(el, 'change'); }
+      $('#fruitPlots').value = '6'; fire($('#fruitPlots'), 'change');
+      const planText = () => doc.querySelector('.fruit-plan').textContent;
+      const allFruit = w.CIData.SEEDLING_FRUITS.map((f) => f.name);
+      check('grow every crop splits the plots over every fruit', fruitRows().length === 12 && allFruit.every((n) => planText().includes(n)) && !/left out/.test($('#fruitPlan').textContent)
+        && doc.querySelectorAll('.map-seed .m-cell').length === 6, `${fruitRows().length} rows, ${doc.querySelectorAll('.map-seed .m-cell').length} cells, missing ${allFruit.filter((n) => !planText().includes(n))} ${$('#fruitPlan').textContent.match(/left out.*/)}`);
+      doc.querySelector('[data-map-view="year"]').click();
+      check('every fruit on the map', allFruit.every((n) => doc.querySelector('.map-seed').textContent.includes(n)), doc.querySelector('.map-seed').textContent.slice(0, 200));
+      doc.querySelector(`[data-map-view="${viewWas}"]`)?.click();
+      $('#fruitPlots').value = '8'; fire($('#fruitPlots'), 'change');
+      check('spare plots go to the best fruit', fruitRows().length === 12 && /3 plots/.test(planText()), planText().replace(/\s+/g, ' ').slice(0, 300));
+      const yearBasic = fruitYear();
+      const seedUp = $('#setSeedUpgrade').value;
+      $('#setSeedlingUpgrade').value = $('#setSeedlingUpgrade').options[$('#setSeedlingUpgrade').options.length - 1].value; fire($('#setSeedlingUpgrade'), 'change');
+      check('seedling upgrade raises fruit sales only', fruitYear() > yearBasic && $('#setSeedUpgrade').value === seedUp, `${yearBasic} -> ${fruitYear()}`);
+      $('#setSeedlingUpgrade').value = 'basic'; fire($('#setSeedlingUpgrade'), 'change');
+      $('#fruitPlots').value = '3'; fire($('#fruitPlots'), 'change');
+      check('too few plots lists the fruits left out', /left out/.test($('#fruitPlan').textContent), '');
+      $('#fruitPlots').value = '0'; fire($('#fruitPlots'), 'change');
+      $('#autoCover').checked = coverWas; fire($('#autoCover'), 'change');
 
       const theme0 = doc.documentElement.dataset.theme;
       $('#btnTheme').click();

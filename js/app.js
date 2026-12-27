@@ -52,7 +52,7 @@
       app: APP_ID,
       version: STATE_VERSION,
       name: 'My farm',
-      settings: { rank: 'F', seedUpgrade: 'basic', replant: true, reapplyFertilizer: true, qualitySkill: false, refills: 1 },
+      settings: { rank: 'F', seedUpgrade: 'basic', seedlingUpgrade: 'basic', replant: true, reapplyFertilizer: true, qualitySkill: false, refills: 1 },
       compare: { season: 'spring', day: 1, tiles: 1, fertilizer: 'none', showLocked: false, sortKey: 'profitPerDay', sortDir: -1 },
       process: { quality: 'osmium', sort: 'pct', hideSeasons: [], hideCrops: [] },
       fertilizers: defaultFertilizers(),
@@ -172,6 +172,7 @@
     const rs = raw.settings || {};
     if (D.RANKS.includes(rs.rank)) s.settings.rank = rs.rank;
     if (D.SEED_UPGRADES.some((u) => u.id === rs.seedUpgrade)) s.settings.seedUpgrade = rs.seedUpgrade;
+    if (D.SEED_UPGRADES.some((u) => u.id === rs.seedlingUpgrade)) s.settings.seedlingUpgrade = rs.seedlingUpgrade;
     for (const k of ['replant', 'reapplyFertilizer', 'qualitySkill']) if (typeof rs[k] === 'boolean') s.settings[k] = rs[k];
     s.settings.refills = clampInt(rs.refills, 1, 24, 1);
 
@@ -338,7 +339,7 @@
     return C.simulate(crop, {
       season, day, tiles,
       fertilizer: fertilizer(fertId),
-      seedUpgrade: state.settings.seedUpgrade,
+      seedUpgrade: crop.seedling ? state.settings.seedlingUpgrade : state.settings.seedUpgrade,
       replant: state.settings.replant,
       reapplyFertilizer: state.settings.reapplyFertilizer,
       qualitySkill: state.settings.qualitySkill,
@@ -380,7 +381,7 @@
         if (row.filler) add(row.filler.r, row.season, sp.tiles);
       }
     }
-    if (curSeed) for (const row of curSeed.rows) if (row.kind !== 'empty') add(row.r, row.season, curSeed.plots * row.r.itemsPerHarvest);
+    if (curSeed) for (const lot of curSeed.lots) for (const row of lot.rows) if (row.kind !== 'empty') add(row.r, row.season, lot.plots * row.r.itemsPerHarvest);
     const intro = `<p class="hint">Machines to turn the expected harvest into each crop's most valuable product (see the Processing tab), with each machine loaded ${state.settings.refills}&times; a day (a job waits for the next load; change this in the settings bar). The season columns keep up within that season and <strong>Each season</strong> is the most any season needs; <strong>Year</strong> clears the whole year's harvest by the end of the year, with stock waiting between seasons. Aging barrels run twice as fast in a shed or cellar, which would halve their count. Sales and profits above are for raw crops, so processing adds to them.</p>`;
     if (!need.size) return `<details class="guide stations"${stationsOpen ? ' open' : ''}><summary>Processing stations needed</summary>${intro}<p class="hint">No planted crop is worth more processed.</p></details>`;
     const days = D.SEASON_DAYS;
@@ -403,6 +404,7 @@
     $('#farmName').value = state.name;
     $('#setRank').innerHTML = options(D.RANKS.map((r) => [r, r]), state.settings.rank);
     $('#setSeedUpgrade').innerHTML = options(D.SEED_UPGRADES.map((u) => [u.id, u.name]), state.settings.seedUpgrade);
+    $('#setSeedlingUpgrade').innerHTML = options(D.SEED_UPGRADES.map((u) => [u.id, u.name]), state.settings.seedlingUpgrade);
     $('#setReplant').checked = state.settings.replant;
     $('#setReapply').checked = state.settings.reapplyFertilizer;
     $('#setQualitySkill').checked = state.settings.qualitySkill;
@@ -413,6 +415,7 @@
     const on = (sel, fn) => $(sel).addEventListener('change', (e) => { fn(e.target); persist(); renderData(); });
     on('#setRank', (t) => { state.settings.rank = t.value; });
     on('#setSeedUpgrade', (t) => { state.settings.seedUpgrade = t.value; });
+    on('#setSeedlingUpgrade', (t) => { state.settings.seedlingUpgrade = t.value; });
     on('#setReplant', (t) => { state.settings.replant = t.checked; });
     on('#setReapply', (t) => { state.settings.reapplyFertilizer = t.checked; });
     on('#setQualitySkill', (t) => { state.settings.qualitySkill = t.checked; });
@@ -1164,16 +1167,20 @@
       if (idle.length) lines.push(`<li class="g-idle"><span class="g-tag idle">Idle</span> ${count(idle.length)}: ${names(idle)}</li>`);
 
       const sd = curSeed && curSeed.of(season);
-      if (sd && sd.kind === 'start') {
-        const { r } = sd;
-        const fert = r.fertilizer.kind !== 'none' ? ` and ${(r.fertilizerUsed * curSeed.plots * 4).toLocaleString()} ${esc(r.fertilizer.name)} (all 4 tiles of each plot)` : '';
-        const carries = r.seasons.length > 1 ? ` <span class="g-tag carry">carries into ${cap(r.seasons[1])}</span>` : '';
-        lines.push(`<li class="g-plant g-seed"><span class="g-tag">Day ${r.day}</span> <b>${esc(r.crop.name)}</b> in ${curSeed.plots} seedling plot${curSeed.plots === 1 ? '' : 's'}${carries}
-          <div class="g-load">Plant ${(r.seedsBought * curSeed.plots).toLocaleString()} ${esc(r.crop.name)} seedlings${fert}. Water every day.</div>
-          <div class="hint">Harvest: day ${sd.days.join(', ') || '\u2014'}</div></li>`);
-      } else if (sd && sd.kind === 'cont') {
-        lines.push(`<li class="g-keep g-seed"><span class="g-tag keep">Keep</span> <b>${esc(sd.r.crop.name)}</b> plants from ${cap(sd.start)} in the seedling plots. They wither after day 28.
-          <div class="hint">Harvest: day ${sd.days.join(', ') || '\u2014'}</div></li>`);
+      const plotsIn = (lot) => `${lot.plots} seedling plot${lot.plots === 1 ? '' : 's'}${curSeed.split ? ` (${lot.range})` : ''}`;
+      for (const lot of curSeed ? curSeed.lots : []) {
+        const row = lot.of(season);
+        if (row && row.kind === 'start') {
+          const { r } = row;
+          const fert = r.fertilizer.kind !== 'none' ? ` and ${(r.fertilizerUsed * lot.plots * 4).toLocaleString()} ${esc(r.fertilizer.name)} (all 4 tiles of each plot)` : '';
+          const carries = r.seasons.length > 1 ? ` <span class="g-tag carry">carries into ${cap(r.seasons[1])}</span>` : '';
+          lines.push(`<li class="g-plant g-seed"><span class="g-tag">Day ${r.day}</span> <b>${esc(r.crop.name)}</b> in ${plotsIn(lot)}${carries}
+            <div class="g-load">Plant ${(r.seedsBought * lot.plots).toLocaleString()} ${esc(r.crop.name)} seedling${r.seedsBought * lot.plots === 1 ? '' : 's'}${fert}. Water every day.</div>
+            <div class="hint">Harvest: day ${row.days.join(', ') || '\u2014'}</div></li>`);
+        } else if (row && row.kind === 'cont') {
+          lines.push(`<li class="g-keep g-seed"><span class="g-tag keep">Keep</span> <b>${esc(row.r.crop.name)}</b> plants from ${cap(row.start)} in ${plotsIn(lot)}. They wither after day 28.
+            <div class="hint">Harvest: day ${row.days.join(', ') || '\u2014'}</div></li>`);
+        }
       }
 
       const grown = new Set();
@@ -1242,12 +1249,14 @@
     }
     // Seedling plots: one seedling per plot, fertilizer on all 4 of its tiles.
     if (curSeed) {
-      cur = SEED_SP;
-      for (const row of curSeed.rows) {
-        if (row.kind !== 'start') continue;
-        const { r } = row;
-        add(row.season, r.day, `seedling:${r.crop.id}`, `${r.crop.name} seedlings`, r.seedsBought * curSeed.plots, r.crop.seed, r.crop);
-        if (r.fertilizer.kind !== 'none') add(row.season, r.day, `fert:${r.fertilizer.id}`, r.fertilizer.name, r.fertilizerUsed * curSeed.plots * 4, r.fertilizer.cost, r.crop);
+      for (const lot of curSeed.lots) {
+        cur = lot.sp;
+        for (const row of lot.rows) {
+          if (row.kind !== 'start') continue;
+          const { r } = row;
+          add(row.season, r.day, `seedling:${r.crop.id}`, `${r.crop.name} seedlings`, r.seedsBought * lot.plots, r.crop.seed, r.crop);
+          if (r.fertilizer.kind !== 'none') add(row.season, r.day, `fert:${r.fertilizer.id}`, r.fertilizer.name, r.fertilizerUsed * lot.plots * 4, r.fertilizer.cost, r.crop);
+        }
       }
     }
     return needs;
@@ -1423,94 +1432,193 @@
 
   // ---------- Seedling plots ----------
 
-  // One pair of seasons on the seedling plots: planted on the season's first day (a fresh start's start
-  // day), withers after the second season. A fresh start's first year ends with its last season.
+  // A fruit planted on `plots` seedling plots on its season's first day (a fresh start's start day); it withers
+  // after its second season. A fresh start's first year ends with its last season. Fertilizer 'best' takes
+  // the one with the most profit per tile (the same for any number of plots).
+  function fruitRun(fruit, season, plots) {
+    const fr = state.farm.fruit;
+    const ferts = fr.fertilizer === 'best' ? D.FERTILIZERS.map((f) => f.id) : [fr.fertilizer];
+    return ferts.map((fid) => C.simulate(fruit, {
+      season, day: firstDay(season), tiles: plots * 4, maxSeasons: freshStart() ? Math.min(2, seasonsLeft(season)) : 2, fertilizer: fertilizer(fid),
+      seedUpgrade: state.settings.seedlingUpgrade, reapplyFertilizer: true, qualitySkill: state.settings.qualitySkill,
+    })).reduce((x, y) => (y.perTile.profit > x.perTile.profit ? y : x));
+  }
+
+  // One pair of seasons on all the plots (keyed by the first season): the picked fruit, or the best at your rank.
   function fruitPair(season) {
     const fr = state.farm.fruit;
-    const tiles = fr.plots * 4;
     const pool = D.SEEDLING_FRUITS.filter((f) => f.seasons[0] === season);
-    const ferts = fr.fertilizer === 'best' ? D.FERTILIZERS.map((f) => f.id) : [fr.fertilizer];
-    const run = (fruit) => ferts.map((fid) => C.simulate(fruit, {
-      season, day: firstDay(season), tiles, maxSeasons: freshStart() ? Math.min(2, seasonsLeft(season)) : 2, fertilizer: fertilizer(fid),
-      seedUpgrade: state.settings.seedUpgrade, reapplyFertilizer: true, qualitySkill: state.settings.qualitySkill,
-    })).reduce((a, b) => (b.perTile.profit > a.perTile.profit ? b : a));
     const pick = fr.picks[season];
     let r = null;
     if (pick === 'best') {
       for (const f of pool.filter((x) => C.rankAllows(x.rank, state.settings.rank))) {
-        const x = run(f);
+        const x = fruitRun(f, season, fr.plots);
         if (!r || x.perTile.profit > r.perTile.profit) r = x;
       }
-    } else if (pick !== 'none') r = run(D.SEEDLING_FRUITS.find((f) => f.id === pick));
+    } else if (pick !== 'none') r = fruitRun(D.SEEDLING_FRUITS.find((f) => f.id === pick), season, fr.plots);
     return { season, pool, pick, r, needRank: pool.length ? pool[0].rank : '' };
   }
 
   function fruitPlan() {
     const pairs = Object.fromEntries(D.SEASONS.map((s) => [s, fruitPair(s)]));
     const total = (rot) => FRUIT_ROTATIONS[rot].reduce((a, s) => a + (pairs[s].r ? pairs[s].r.profit : 0), 0);
-    const rot = state.farm.fruit.rotation !== 'best' ? state.farm.fruit.rotation : (total('summer') > total('spring') ? 'summer' : 'spring');
+    const rot = FRUIT_ROTATIONS[state.farm.fruit.rotation] ? state.farm.fruit.rotation : (total('summer') > total('spring') ? 'summer' : 'spring');
     return { pairs, rot, used: FRUIT_ROTATIONS[rot].map((s) => pairs[s]), year: total(rot), other: total(rot === 'spring' ? 'summer' : 'spring') };
   }
 
-  // The seedling plots season by season, like a sprinkler's rows: 'start' (planted this season), 'cont'
-  // (still growing from last season) or 'empty'. Gold is for all plots; sales are raw averages here
-  // (renderFarm applies the farm's safety margin). null without plots.
-  const SEED_SP = { id: 'seedlings', name: 'Seedling plots', sfh: false };
+  // Layout modes that grow every crop also grow every seedling fruit (at your rank), so the plots are split.
+  const splitSeeds = () => { const a = state.farm.auto; return a.coverAll || a.goal === 'oneEach' || a.goal === 'even'; };
+
+  // Split plan: each rotation (Spring-Summer + Fall-Winter, or Summer-Fall + Winter-Spring) gets enough
+  // plots for one plot of each of its fruits; spare plots go to the best fruit (or the picked one) of the
+  // rotation that earns more (or the chosen rotation). 'Nothing' leaves a pair out. Too few plots: each
+  // plot goes where it adds the most fruits, best fruits first. Lots are runs of plots with the same fruits.
+  function fruitSplit() {
+    const fr = state.farm.fruit;
+    const lists = {};
+    for (const s of D.SEASONS) {
+      const pick = fr.picks[s];
+      if (pick === 'none') { lists[s] = []; continue; }
+      const ranked = D.SEEDLING_FRUITS.filter((f) => f.seasons[0] === s && (f.id === pick || C.rankAllows(f.rank, state.settings.rank)))
+        .map((f) => ({ f, r: fruitRun(f, s, 1) })).sort((x, y) => y.r.profit - x.r.profit);
+      const i = ranked.findIndex((x) => x.f.id === pick);
+      if (i > 0) ranked.unshift(ranked.splice(i, 1)[0]);
+      lists[s] = ranked;
+    }
+    const rots = Object.keys(FRUIT_ROTATIONS);
+    const value = (rot) => FRUIT_ROTATIONS[rot].reduce((t, s) => t + (lists[s].length ? lists[s][0].r.profit : 0), 0);
+    const pref = FRUIT_ROTATIONS[fr.rotation] ? fr.rotation : (value('summer') > value('spring') ? 'summer' : 'spring');
+    const other = rots.find((x) => x !== pref);
+    const n = { spring: 0, summer: 0 };
+    const gain = (rot) => FRUIT_ROTATIONS[rot].filter((s) => n[rot] < lists[s].length).length;
+    for (let k = 0; k < fr.plots; k++) n[gain(other) > gain(pref) ? other : pref]++;
+    const chunks = (s, m) => {
+      const L = lists[s];
+      if (!L.length) return [[null, m]];
+      const out = L.slice(0, Math.min(L.length, m)).map((x) => [x.f, 1]);
+      out[0][1] += m - out.length;
+      return out;
+    };
+    const lots = [];
+    let first = 1;
+    for (const rot of [pref, other]) {
+      if (!n[rot]) continue;
+      const [sa, sb] = FRUIT_ROTATIONS[rot];
+      const A = chunks(sa, n[rot]), B = chunks(sb, n[rot]);
+      let i = 0, j = 0;
+      while (i < A.length && j < B.length) {
+        const k = Math.min(A[i][1], B[j][1]);
+        const plantings = [[sa, A[i][0]], [sb, B[j][0]]].filter(([, f]) => f).map(([s, f]) => ({ season: s, r: fruitRun(f, s, k) }));
+        lots.push({ plots: k, first, plantings });
+        first += k;
+        A[i][1] -= k; B[j][1] -= k;
+        if (!A[i][1]) i++;
+        if (!B[j][1]) j++;
+      }
+    }
+    const skipped = D.SEASONS.flatMap((s) => lists[s].slice(n[rots.find((r) => FRUIT_ROTATIONS[r].includes(s))]).map((x) => x.f.name));
+    const need = rots.reduce((t, rot) => t + Math.max(...FRUIT_ROTATIONS[rot].map((s) => lists[s].length)), 0);
+    return { lots, pref, skipped, need };
+  }
+
+  // The seedling plots season by season, like sprinklers: lots of plots that share their fruits, each with
+  // rows 'start' (planted this season), 'cont' (still growing from last season) or 'empty'. Gold is for the
+  // lot's plots; sales are raw averages here (renderFarm applies the farm's safety margin). rows: every
+  // lot's rows; of(s): the season's totals over all lots. null without plots.
+  const isSeedSp = (id) => String(id).startsWith('seedlings');
   function seedlingRows() {
     const fr = state.farm.fruit;
     if (!fr.plots) return null;
-    const plan = fruitPlan();
-    const by = {};
-    for (const { r } of plan.used) {
-      if (!r || !r.plantDays.length) continue;
-      r.seasons.forEach((s, i) => {
-        const days = r.harvests.filter((h) => h.season === s).map((h) => h.day);
-        const items = days.length * r.itemsPerHarvest * fr.plots;
-        const cost = i === 0 ? r.cost : 0;
-        const rev = items * r.pricePerItem;
-        by[s] = { season: s, kind: i === 0 ? 'start' : 'cont', start: r.season, r, days, items, cost, setup: cost, rev, revVar: items * r.priceVar, profit: rev - cost, isLast: i === r.seasons.length - 1 };
-      });
-    }
-    const rows = seasonsShown().map((s) => by[s] || { season: s, kind: 'empty', days: [], items: 0, cost: 0, setup: 0, rev: 0, revVar: 0, profit: 0 });
-    return { plots: fr.plots, rows, plan, of: (s) => rows.find((x) => x.season === s) };
+    const split = splitSeeds();
+    const sp = split ? fruitSplit() : null;
+    const plan = split ? null : fruitPlan();
+    const raw = split ? sp.lots : [{ plots: fr.plots, first: 1, plantings: plan.used.filter((x) => x.r).map((x) => ({ season: x.season, r: x.r })) }];
+    const lots = raw.map((lot, li) => {
+      const by = {};
+      for (const { r } of lot.plantings) {
+        if (!r.plantDays.length) continue;
+        r.seasons.forEach((s, i) => {
+          const days = r.harvests.filter((h) => h.season === s).map((h) => h.day);
+          const items = days.length * r.itemsPerHarvest * lot.plots;
+          const cost = i === 0 ? r.cost : 0;
+          const rev = items * r.pricePerItem;
+          by[s] = { season: s, kind: i === 0 ? 'start' : 'cont', start: r.season, r, days, items, cost, setup: cost, rev, revVar: items * r.priceVar, profit: rev - cost, isLast: i === r.seasons.length - 1 };
+        });
+      }
+      const rows = seasonsShown().map((s) => by[s] || { season: s, kind: 'empty', days: [], items: 0, cost: 0, setup: 0, rev: 0, revVar: 0, profit: 0 });
+      const range = lot.plots === 1 ? `plot ${lot.first}` : `plots ${lot.first}\u2013${lot.first + lot.plots - 1}`;
+      const name = split ? cap(range) : 'Seedlings';
+      return { sp: { id: `seedlings-${li + 1}`, name, sfh: false }, name, range, plots: lot.plots, plantings: lot.plantings, rows, of: (s) => rows.find((x) => x.season === s) };
+    });
+    const rows = lots.flatMap((l) => l.rows);
+    const of = (s) => {
+      const t = { cost: 0, setup: 0, rev: 0, revVar: 0, profit: 0 };
+      for (const l of lots) { const x = l.of(s); if (x) for (const k of Object.keys(t)) t[k] += x[k] || 0; }
+      return t;
+    };
+    return { plots: fr.plots, split, lots, rows, of, plan, splitPlan: sp };
   }
   let curSeed = null; // seedlingRows() of the last renderFarm, for the guide, shopping list and map
 
   function renderFruit() {
     const fr = state.farm.fruit;
-    const plan = fruitPlan();
-    const pairName = (s) => `${cap(s)}–${cap(D.SEASONS[(D.SEASONS.indexOf(s) + 1) % 4])}`;
+    const seed = curSeed;
+    const split = splitSeeds();
+    const plan = split ? null : fruitPlan();
+    const pairName = (s) => `${cap(s)}\u2013${cap(D.SEASONS[(D.SEASONS.indexOf(s) + 1) % 4])}`;
     const rotName = (rot) => FRUIT_ROTATIONS[rot].map(pairName).join(' then ');
-    const body = plan.used.map(({ season, pool, pick, r, needRank }) => {
+    const pickSel = (season) => {
+      const pool = D.SEEDLING_FRUITS.filter((f) => f.seasons[0] === season);
       const opts = [['best', 'Best at my rank'], ['none', 'Nothing']].concat(pool.map((f) => [f.id, f.name + (C.rankAllows(f.rank, state.settings.rank) ? '' : ` (rank ${f.rank})`)]));
-      const sel = `<select data-fruit-pick="${season}" aria-label="Fruit for ${pairName(season)}">${options(opts, pick)}</select>`;
-      if (!r) return `<tr><td class="left">${pairName(season)}</td><td class="left">${sel}${pick === 'best' ? `<div class="hint">Needs town rank ${needRank}</div>` : ''}</td><td colspan="6"></td></tr>`;
-      const sales = r.revenue;
-      const bySeason = r.seasons.map((s) => `${cap(s)} ${money(r.harvests.filter((h) => h.season === s).length * r.itemsPerHarvest * r.pricePerItem * fr.plots)}`).join(', ');
-      return `<tr>
-        <td class="left">${pairName(season)}</td>
-        <td class="left">${sel}${pick === 'best' ? `<div class="hint">${esc(r.crop.name)}</div>` : ''}</td>
-        <td>${esc(r.fertilizer.kind === 'none' ? 'None' : r.fertilizer.name)}</td>
-        <td>${r.harvestDays.length} <span class="hint">×${r.itemsPerHarvest}</span><div class="hint">first ${cap(r.harvests[0].season)} ${r.harvests[0].day}</div></td>
-        <td>${money(r.harvestDays.length * r.itemsPerHarvest * fr.plots)}</td>
-        <td>${money(r.cost)}<div class="hint">${cap(season)} day 1</div></td>
-        <td>${money(sales)}<div class="hint">${bySeason}</div></td>
-        <td class="${signClass(r.profit)}">${money(r.profit)}</td>
-      </tr>`;
-    }).join('');
+      return `<select data-fruit-pick="${season}" aria-label="Fruit for ${pairName(season)}">${options(opts, fr.picks[season])}</select>`;
+    };
+    const money4 = (r, plots) => {
+      const bySeason = r.seasons.map((s) => `${cap(s)} ${money(r.harvests.filter((h) => h.season === s).length * r.itemsPerHarvest * r.pricePerItem * plots)}`).join(', ');
+      return `<td>${esc(r.fertilizer.kind === 'none' ? 'None' : r.fertilizer.name)}</td>
+        <td>${r.harvestDays.length} <span class="hint">\u00d7${r.itemsPerHarvest}</span><div class="hint">first ${cap(r.harvests[0].season)} ${r.harvests[0].day}</div></td>
+        <td>${money(r.harvestDays.length * r.itemsPerHarvest * plots)}</td>
+        <td>${money(r.cost)}<div class="hint">${cap(r.season)} day ${r.day}</div></td>
+        <td>${money(r.revenue)}<div class="hint">${bySeason}</div></td>
+        <td class="${signClass(r.profit)}">${money(r.profit)}</td>`;
+    };
+    let body = '', year = 0, extra = '';
+    if (split) {
+      const lots = seed ? seed.lots : [];
+      body = lots.map((lot) => {
+        if (!lot.plantings.length) return `<tr><td class="left">${esc(lot.name)} <span class="hint">(${lot.plots})</span></td><td colspan="8" class="hint left">Empty</td></tr>`;
+        return lot.plantings.map((p, i) => {
+          year += p.r.profit;
+          return `<tr>${i === 0 ? `<td class="left" rowspan="${lot.plantings.length}">${esc(lot.name)}<div class="hint">${lot.plots} plot${lot.plots === 1 ? '' : 's'}</div></td>` : ''}
+            <td class="left">${pairName(p.season)}</td><td class="left">${esc(p.r.crop.name)}</td>${money4(p.r, lot.plots)}</tr>`;
+        }).join('');
+      }).join('');
+      const sp = seed && seed.splitPlan;
+      if (sp && sp.skipped.length) extra = `<p class="hint neg">Not enough plots to grow every fruit (${sp.need} needed): left out ${esc(sp.skipped.join(', '))}.</p>`;
+    } else {
+      year = plan.year;
+      body = plan.used.map(({ season, pick, r, needRank }) => {
+        const sel = pickSel(season);
+        if (!r) return `<tr><td class="left">${pairName(season)}</td><td class="left">${sel}${pick === 'best' ? `<div class="hint">Needs town rank ${needRank}</div>` : ''}</td><td colspan="6"></td></tr>`;
+        return `<tr><td class="left">${pairName(season)}</td><td class="left">${sel}${pick === 'best' ? `<div class="hint">${esc(r.crop.name)}</div>` : ''}</td>${money4(r, fr.plots)}</tr>`;
+      }).join('');
+    }
+    const bestRot = split ? (seed ? seed.splitPlan.pref : 'spring') : plan.rot;
+    const head = `${split ? '<th>Plots</th>' : ''}<th>Seasons</th><th>Fruit</th><th>Fertilizer</th><th>Harvests</th><th>Fruits</th><th>Cost</th><th title="Expected sales at your seedling upgrade, fertilizer and Quality Crop skill (hand harvest)">Sales (average)</th><th>Profit</th>`;
+    const other = !split && fr.rotation !== 'best' ? ` <span class="hint">(other rotation: ${money(plan.other)})</span>` : '';
     $('#fruitPlots').value = fr.plots;
-    $('#fruitSummary').textContent = fr.plots ? `: ${fr.plots} plots, ${money(plan.year)} a year` : '';
+    $('#fruitSummary').textContent = fr.plots ? `: ${fr.plots} plots, ${money(year)} a year` : '';
     $('#fruitPlan').innerHTML = `<div class="controls">
         <label title="Applied to all 4 tiles of every plot when planting">Fertilizer <select id="fruitFert">${fertOptions(fr.fertilizer, false, true)}</select></label>
-        <label title="A fruit plant lives for two seasons, so each plot holds two plantings a year. Best: whichever rotation earns more">Rotation <select id="fruitRotation">${options([['best', `Best (${rotName(plan.rot)})`], ['spring', rotName('spring')], ['summer', rotName('summer')]], fr.rotation)}</select></label>
+        <label title="${split ? 'Which rotation gets the spare plots once every fruit has one' : 'A fruit plant lives for two seasons, so each plot holds two plantings a year'}. Best: whichever rotation earns more">${split ? 'Spare plots' : 'Rotation'} <select id="fruitRotation">${options([['best', `Best (${rotName(bestRot)})`], ['spring', rotName('spring')], ['summer', rotName('summer')]], fr.rotation)}</select></label>
       </div>
+      ${split ? `<div class="controls fruit-picks"><span class="hint" title="Every fruit at your rank gets a plot; spare plots grow this one. Nothing leaves the pair out">Spare plots grow:</span>${D.SEASONS.map((s) => `<label>${pairName(s)} ${pickSel(s)}</label>`).join('')}</div>` : ''}
       ${fr.plots ? `<div class="table-wrap"><table class="data narrow fruit-plan">
-        <thead><tr><th>Seasons</th><th>Fruit</th><th>Fertilizer</th><th>Harvests</th><th>Fruits</th><th>Cost</th><th title="Expected sales at your seed upgrade, fertilizer and Quality Crop skill (hand harvest)">Sales (average)</th><th>Profit</th></tr></thead>
+        <thead><tr>${head}</tr></thead>
         <tbody>${body}</tbody>
-        <tfoot><tr><th class="left" colspan="7">Year${state.farm.fruit.rotation === 'best' ? '' : ` <span class="hint">(other rotation: ${money(plan.other)})</span>`}</th><td class="${signClass(plan.year)}"><strong>${money(plan.year)}</strong></td></tr></tfoot>
-      </table></div>` : ''}
+        <tfoot><tr><th class="left" colspan="${split ? 8 : 7}">Year${other}</th><td class="${signClass(year)}"><strong>${money(year)}</strong></td></tr></tfoot>
+      </table></div>${extra}` : ''}
       <p class="hint">Fruit plants grow from seedlings: 10 days to grow, then 2 fruits every 4 days until they wither after their second season. Plantings go in on day 1 of their first season.
-        Water all 4 tiles of each plot every day (by hand, or put the plots under sprinklers you turn off on the map). Seedling quality uses your seed upgrade setting.
+        ${split ? 'Auto-plan grows every crop, so the plots are split to grow every seedling fruit at your rank (one plot each, in both rotations), and spare plots grow the best fruit. ' : ''}Water all 4 tiles of each plot every day (by hand, or put the plots under sprinklers you turn off on the map). Seedling quality uses the Seedling upgrade setting.
         Set the number of plots in the Sprinklers card. The plots are on the farm map and in the farm's costs, profits, gold limits, season guide and shopping plan; this table shows average sales, the farm totals use safe sales.</p>`;
   }
 
@@ -1599,7 +1707,7 @@
         if (row.filler) add(row.filler.crop, row.season, produce(row.filler.r, row.season), sp.tiles);
       }
     }
-    if (curSeed) for (const row of curSeed.rows) if (row.kind !== 'empty') add(row.r.crop, row.season, produce(row.r, row.season), curSeed.plots * row.r.itemsPerHarvest);
+    if (curSeed) for (const lot of curSeed.lots) for (const row of lot.rows) if (row.kind !== 'empty') add(row.r.crop, row.season, produce(row.r, row.season), lot.plots * row.r.itemsPerHarvest);
     if (!by.size) return '';
     const a = state.farm.auto;
     const mins = minsOf(a);
@@ -1697,42 +1805,47 @@
     return { body, hue: hueStyle(crops[0]), idle: false };
   }
 
-  // Map block for the seedling plots: one cell for all plots, in the same views as the sprinklers.
+  // Map block for the seedling plots: one cell per lot (plots sharing their fruits), in the same views as the sprinklers.
   function seedMap(view, dd, day, rest) {
     const sd = curSeed;
-    const rows = sd.rows;
-    let c;
-    if (view === 'year') {
-      const lines = rows.map((row) => {
-        const ab = `<span class="m-s">${SEASON_ABBR[row.season]}</span>`;
-        if (row.kind === 'empty') return `<div class="m-line m-empty">${ab} \u2014</div>`;
-        return `<div class="m-line" ${hueStyle(row.r.crop)}>${ab} ${row.kind === 'cont' ? '\u21b3 ' : ''}${esc(row.r.crop.name)}${row.isLast ? '' : ' \u27f6'}</div>`;
-      });
-      const year = rows.reduce((a, row) => a + row.profit, 0);
-      c = { body: lines.join('') + `<div class="m-profit ${signClass(year)}">${money(year)}</div>`, hue: '' };
-    } else if (day != null) {
-      c = mapDayCell(SEED_SP, rows, view, dd.needs, day, rest);
-    } else {
-      const row = sd.of(view);
-      if (row.kind === 'empty') c = { body: '<div class="m-crop m-empty">empty</div>', hue: '' };
-      else {
-        const { r } = row;
-        const parts = [];
-        if (row.kind === 'cont') parts.push(`<div class="m-note keep">Keep from ${cap(row.start)}, no seedlings</div>`);
+    const cellOf = (lot) => {
+      const { rows } = lot;
+      let c;
+      if (view === 'year') {
+        const lines = rows.map((row) => {
+          const ab = `<span class="m-s">${SEASON_ABBR[row.season]}</span>`;
+          if (row.kind === 'empty') return `<div class="m-line m-empty">${ab} \u2014</div>`;
+          return `<div class="m-line" ${hueStyle(row.r.crop)}>${ab} ${row.kind === 'cont' ? '\u21b3 ' : ''}${esc(row.r.crop.name)}${row.isLast ? '' : ' \u27f6'}</div>`;
+        });
+        const year = rows.reduce((a, row) => a + row.profit, 0);
+        c = { body: lines.join('') + `<div class="m-profit ${signClass(year)}">${money(year)}</div>`, hue: '' };
+      } else if (day != null) {
+        c = mapDayCell(lot.sp, rows, view, dd.needs, day, rest);
+      } else {
+        const row = lot.of(view);
+        if (row.kind === 'empty') c = { body: '<div class="m-crop m-empty">empty</div>', hue: '' };
         else {
-          const items = [`${(r.seedsBought * sd.plots).toLocaleString()} ${r.crop.name} seedlings`];
-          if (r.fertilizer.kind !== 'none') items.push(`${(r.fertilizerUsed * sd.plots * 4).toLocaleString()} ${r.fertilizer.name}`);
-          parts.push(`<div class="m-note">Day ${r.day}: plant ${esc(items.join(', '))}</div>`);
+          const { r } = row;
+          const parts = [];
+          if (row.kind === 'cont') parts.push(`<div class="m-note keep">Keep from ${cap(row.start)}, no seedlings</div>`);
+          else {
+            const items = [`${(r.seedsBought * lot.plots).toLocaleString()} ${r.crop.name} seedling${r.seedsBought * lot.plots === 1 ? '' : 's'}`];
+            if (r.fertilizer.kind !== 'none') items.push(`${(r.fertilizerUsed * lot.plots * 4).toLocaleString()} ${r.fertilizer.name}`);
+            parts.push(`<div class="m-note">Day ${r.day}: plant ${esc(items.join(', '))}</div>`);
+          }
+          if (row.days.length) parts.push(`<div class="m-days">Harvest ${row.days.join(', ')}</div>`);
+          parts.push(row.isLast ? '<div class="m-note">Withers after day 28</div>' : `<div class="m-note keep">Leave planted \u2192 ${cap(nextSeason(view))}</div>`);
+          parts.push(`<div class="m-profit ${signClass(row.profit)}">${money(row.profit)}</div>`);
+          c = { body: `<div class="m-crop">${esc(r.crop.name)}${row.kind === 'cont' ? ' <span class="m-tag">carried</span>' : ''}</div>${parts.join('')}`, hue: hueStyle(r.crop) };
         }
-        if (row.days.length) parts.push(`<div class="m-days">Harvest ${row.days.join(', ')}</div>`);
-        parts.push(row.isLast ? '<div class="m-note">Withers after day 28</div>' : `<div class="m-note keep">Leave planted \u2192 ${cap(nextSeason(view))}</div>`);
-        parts.push(`<div class="m-profit ${signClass(row.profit)}">${money(row.profit)}</div>`);
-        c = { body: `<div class="m-crop">${esc(r.crop.name)}${row.kind === 'cont' ? ' <span class="m-tag">carried</span>' : ''}</div>${parts.join('')}`, hue: hueStyle(r.crop) };
       }
-    }
-    const cell = `<div class="m-cell m-seed${view === 'year' ? ' m-year' : ''}${view !== 'year' && !c.hue ? ' m-blank' : ''}${c.idle ? ' m-idle' : ''}" ${c.hue} data-goto="seedlings" title="Click for the seedling plan">
-      <div class="m-head"><b>Seedlings</b><span>${sd.plots} \u00d7 2\u00d72</span></div>${c.body}</div>`;
-    return `<div class="map-group map-seed"><h4 class="m-group">Seedling plots: ${sd.plots} \u00d7 2\u00d72</h4><div class="map-wrap"><div class="farm-map" style="--cols: 1"><div></div>${cell}</div></div></div>`;
+      return `<div class="m-cell m-seed${view === 'year' ? ' m-year' : ''}${view !== 'year' && !c.hue ? ' m-blank' : ''}${c.idle ? ' m-idle' : ''}" ${c.hue} data-goto="${lot.sp.id}" title="Click for the seedling plan">
+        <div class="m-head"><b>${esc(lot.name)}</b><span>${lot.plots} \u00d7 2\u00d72</span></div>${c.body}</div>`;
+    };
+    const cols = Math.min(sd.lots.length, 4) || 1;
+    const cells = [];
+    sd.lots.forEach((lot, i) => { if (i % cols === 0) cells.push('<div></div>'); cells.push(cellOf(lot)); });
+    return `<div class="map-group map-seed"><h4 class="m-group">Seedling plots: ${sd.plots} \u00d7 2\u00d72${sd.split ? `, split to grow every fruit` : ''}</h4><div class="map-wrap"><div class="farm-map" style="--cols: ${cols}">${cells.join('')}</div></div></div>`;
   }
 
   function renderMap(all) {
@@ -1774,8 +1887,8 @@
         const gold = dayNeeds.reduce((a, n) => a + n.qty * n.unit, 0);
         const b = buyDay(view, day);
         const shopNote = b !== day ? ` Shop ${closedReason(view, day) ? `is ${closedReason(view, day)}` : 'closed'} on day ${day}: buy on day ${b}.` : '';
-        const n = new Set(dayNeeds.filter((x) => x.sp !== SEED_SP.id).map((x) => x.sp)).size;
-        const seedTxt = dayNeeds.some((x) => x.sp === SEED_SP.id) ? ' + seedling plots' : '';
+        const n = new Set(dayNeeds.filter((x) => !isSeedSp(x.sp)).map((x) => x.sp)).size;
+        const seedTxt = dayNeeds.some((x) => isSeedSp(x.sp)) ? ' + seedling plots' : '';
         dayBar = `<div class="map-days"><span class="day-tabs">${dd.days.map((d) => `<button type="button" class="ghost small${d === day ? ' active' : ''}" data-map-day="${d}">Day ${d}</button>`).join('')}</span>
           <button type="button" class="small ${rest ? 'primary' : 'soft'}" data-map-rest aria-pressed="${rest}" title="Flip between what is planted on day ${day} and everything still needed from day ${day} to the end of ${cap(view)}, to buy it all in one trip">${rest ? '\u2190 Just day ' + day : 'Bulk: rest of season \u2192'}</button>
           <span class="hint map-day-sum">${rest ? `Day ${day} to the end of ${cap(view)}` : `Day ${day} (${weekday(day)})`}: ${n} sprinkler${n === 1 ? '' : 's'}${seedTxt}, <b>${money(gold)}</b>.${shopNote}</span></div>`;
@@ -1968,7 +2081,7 @@
       }
       const cell = e.target.closest('[data-goto]');
       if (!cell) return;
-      if (cell.dataset.goto === SEED_SP.id) {
+      if (isSeedSp(cell.dataset.goto)) {
         $('#fruitDetails').open = true;
         $('#fruitDetails').scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;

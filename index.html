@@ -42,6 +42,7 @@
     <span class="panel-title">Game</span>
     <label class="field">Town rank <select id="setRank"></select></label>
     <label class="field">Seed upgrade (Ling's Lab) <select id="setSeedUpgrade"></select></label>
+    <label class="field" title="Ling's Lab upgrade for fruit plant seedlings, used for the seedling plots and seedling fruits in Compare crops">Seedling upgrade <select id="setSeedlingUpgrade"></select></label>
     <label class="field" title="How many times a day you load each artisan machine, for the processing stations count. A job finishing between loads waits for the next one">Machine loads/day <input id="setRefills" type="number" min="1" max="24" step="1"></label>
     <div class="checks">
       <label class="check" title="Single-harvest crops are replanted on harvest day while they can still mature"><input id="setReplant" type="checkbox"> Replant after harvest</label>
@@ -110,7 +111,7 @@
           <label class="field">Osmium <input data-min="osmium" type="number" min="0" step="1"></label>
         </div>
           <div class="field-row">
-          <label class="check" title="Every crop available at your town rank gets at least one sprinkler each season"><input id="autoCover" type="checkbox" checked> Grow every crop each season</label>
+          <label class="check" title="Every crop available at your town rank gets at least one sprinkler each season, and the seedling plots are split to grow every seedling fruit"><input id="autoCover" type="checkbox" checked> Grow every crop each season</label>
           </div>
           <div id="autoNotes" class="hint plan-notes" role="status" hidden></div>
         </section>
