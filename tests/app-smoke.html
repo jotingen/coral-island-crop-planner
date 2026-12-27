@@ -456,6 +456,12 @@
       $('#setRank').value = 'F'; $('#fruitRotation').value = 'best'; fire($('#fruitRotation'), 'change'); fire($('#setRank'), 'change');
       check('fruit needs rank E', /Needs town rank/.test(doc.querySelector('.fruit-plan')?.textContent || ''), doc.querySelector('#fruitPlan').textContent.slice(0, 200));
 
+      const theme0 = doc.documentElement.dataset.theme;
+      $('#btnTheme').click();
+      const theme1 = doc.documentElement.dataset.theme;
+      check('theme toggle switches and remembers', theme1 !== theme0 && w.localStorage.getItem('coralIslandPlanner.theme') === theme1
+        && $('#btnTheme').textContent === (theme1 === 'dark' ? 'Light mode' : 'Dark mode'), `${theme0} -> ${theme1}`);
+      $('#btnTheme').click();
       check('no page errors', errors.length === 0, errors.join('; '));
 
       // Save versions: older saves are upgraded (originals backed up), newer ones are left alone.

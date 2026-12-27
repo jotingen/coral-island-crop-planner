@@ -344,3 +344,57 @@ details.guide > summary:hover { background: #e3f3ee; }
   .map-days .map-day-sum { flex-basis: 100%; margin-left: 0; }
 }
 .map-days button { white-space: nowrap; }
+/* ---- Dark mode (html[data-theme="dark"], toggled in the top bar) ---- */
+html[data-theme="dark"] { color-scheme: dark; --bg: #0f181a; --panel: #172325; --ink: #dce9e7; --muted: #94acab; --line: #2d4245; --sea: #156d72; --accent: #e8694a; --accent-dark: #ff8a6b; --soft: #1f3033; --soft2: #22383a; --tint: #263b3d; }
+html[data-theme="dark"] .topbar { background: linear-gradient(90deg, #12575b, #1d7a70); }
+html[data-theme="dark"] .panel { box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] .slot, html[data-theme="dark"] .check-filter summary,
+html[data-theme="dark"] .check-pop, html[data-theme="dark"] label.check, html[data-theme="dark"] .group-row.controls,
+html[data-theme="dark"] .m-toggle, html[data-theme="dark"] .m-cell.m-year { background: #111c1e; color: var(--ink); }
+html[data-theme="dark"] .btn-group input, html[data-theme="dark"] .btn-group select { background: #0f1a1c; }
+html[data-theme="dark"] button.soft, html[data-theme="dark"] .button.soft { background: rgba(10,25,27,.75); color: var(--ink); }
+html[data-theme="dark"] button.soft:hover, html[data-theme="dark"] .button.soft:hover { background: #0b1516; color: var(--accent-dark); }
+html[data-theme="dark"] .card button.soft { background: #1e3a35; color: #9fe0cc; }
+html[data-theme="dark"] .card button.soft:hover { background: #26493f; }
+html[data-theme="dark"] button.ghost:hover { background: #3a2620; }
+html[data-theme="dark"] .tabs button { background: #1d3032; }
+html[data-theme="dark"] .tabs button.active { background: var(--panel); }
+html[data-theme="dark"] .card, html[data-theme="dark"] fieldset.auto-plan { background: #142022; }
+html[data-theme="dark"] table.data th, html[data-theme="dark"] table.data thead th:first-child, html[data-theme="dark"] .sp-head,
+html[data-theme="dark"] details.guide > summary { background: var(--soft); }
+html[data-theme="dark"] details.guide > summary:hover { background: var(--tint); }
+html[data-theme="dark"] table.data th:first-child, html[data-theme="dark"] table.data td:first-child { background: var(--panel); }
+html[data-theme="dark"] table.data tbody tr:hover, html[data-theme="dark"] table.data.farm tr.cont td { background: #1b2a2c; }
+html[data-theme="dark"] tr.locked { color: #6b8283; }
+html[data-theme="dark"] td.neg, html[data-theme="dark"] .hint.neg { color: #ff7b6b; }
+html[data-theme="dark"] td.pos { color: #5fd38d; }
+html[data-theme="dark"] td.thin { color: #f0a640; }
+html[data-theme="dark"] .badge, html[data-theme="dark"] .g-tag.idle { background: #2a3638; color: #b3c3c3; }
+html[data-theme="dark"] .badge.warn { background: #4a2a1f; color: #ffb39b; }
+html[data-theme="dark"] .badge.seedling { background: #24391b; color: #a9dc87; }
+html[data-theme="dark"] .g-tag { background: #1e3a35; color: #8fdcc4; }
+html[data-theme="dark"] .g-tag.keep, html[data-theme="dark"] .g-tag.carry, html[data-theme="dark"] .m-tag { background: #3d3118; color: #f2c66d; }
+html[data-theme="dark"] .slot b, html[data-theme="dark"] .map-bar button.active, html[data-theme="dark"] .map-days .day-tabs button.active { background: #2a8a73; color: #fff; }
+html[data-theme="dark"] .m-cell { border-color: hsl(var(--hue) 30% 36%); background: hsl(var(--hue) 28% 19%); }
+html[data-theme="dark"] .m-cell:hover { box-shadow: 0 0 0 2px hsl(var(--hue) 45% 50%); }
+html[data-theme="dark"] .m-cell.m-year { border-color: var(--line); }
+html[data-theme="dark"] .m-cell.m-blank, html[data-theme="dark"] .m-cell.m-idle { background: #131d1f; border-color: var(--line); }
+html[data-theme="dark"] .m-cell.m-off { background: repeating-linear-gradient(135deg, #1a2224 0 6px, #141b1d 6px 12px); border-color: #45575a; }
+html[data-theme="dark"] .m-cell.m-off .m-toggle { background: #1d2729; }
+html[data-theme="dark"] .m-line { background: hsl(var(--hue) 28% 22%); }
+html[data-theme="dark"] .m-line.m-empty { background: #1b2426; }
+html[data-theme="dark"] .m-empty { color: #74898a; }
+html[data-theme="dark"] .m-note.keep, html[data-theme="dark"] .mins-title { color: #f2c66d; }
+html[data-theme="dark"] .m-note.switch, html[data-theme="dark"] .group-row .group-label { color: #8fdcc4; }
+html[data-theme="dark"] .m-note.warn { color: #ffb39b; }
+html[data-theme="dark"] .m-note.m-quiet, html[data-theme="dark"] .proc-machine { color: #8ea3a0; }
+html[data-theme="dark"] .m-toggle:hover { border-color: #f08a5d; color: #ffab85; }
+html[data-theme="dark"] .plan-notes { background: #33291a; border-left-color: #d79a2b; }
+html[data-theme="dark"] #startWhen { background: #15282a; }
+html[data-theme="dark"] .mins { background: #2b2418; }
+html[data-theme="dark"] label.check:hover { border-color: #3f7d70; }
+html[data-theme="dark"] label.check:has(input:checked) { background: #1c3a33; border-color: #2f7262; color: #b6eadb; }
+html[data-theme="dark"] .seg, html[data-theme="dark"] .seg button + button { border-color: #35564f; }
+html[data-theme="dark"] .map-days { background: #15282a; border-color: #2b4446; }
+html[data-theme="dark"] .check-pop { box-shadow: 0 4px 12px rgba(0,0,0,.6); }
+.theme-toggle { white-space: nowrap; }

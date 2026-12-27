@@ -2115,6 +2115,24 @@
     setStatus(msg);
   }
 
+  // Light/dark theme: kept per browser (not in saved farms). index.html applies it before the first draw.
+  const KEY_THEME = 'coralIslandPlanner.theme';
+  function bindTheme() {
+    const btn = $('#btnTheme');
+    const show = () => {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      btn.textContent = dark ? 'Light mode' : 'Dark mode';
+      btn.setAttribute('aria-pressed', String(dark));
+    };
+    btn.addEventListener('click', () => {
+      const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = t;
+      try { localStorage.setItem(KEY_THEME, t); } catch (e) { /* storage blocked: this visit only */ }
+      show();
+    });
+    show();
+  }
+
   function bindSaves() {
     $('#btnSave').addEventListener('click', () => {
       state.name = $('#farmName').value.trim().slice(0, 60) || 'My farm';
@@ -2222,6 +2240,7 @@
   bindAssumptions();
   bindProcess();
   bindSaves();
+  bindTheme();
   renderAll();
   let initialTab = 'farm';
   try { initialTab = sessionStorage.getItem('coralIslandPlanner.tab') || 'farm'; } catch (e) { /* ignore */ }
