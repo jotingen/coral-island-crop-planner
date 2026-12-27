@@ -52,17 +52,20 @@
         && parseFloat(cauliRow.cells[procCol].textContent.replace(/,/g, '')) > parseFloat(cauliRow.cells[hdr.indexOf('Profit')].textContent.replace(/,/g, '')), cauliRow && cauliRow.cells[procCol].textContent);
       check('no My plan tab or + Plan buttons', !doc.querySelector('[data-tab="plan"]') && !doc.querySelector('#tab-plan') && !doc.querySelector('#compareTable button'), '');
 
-      // Farm: sprinklers in grid groups, one crop per season.
+      // Farm: sprinklers in grid groups, one crop per season, planned automatically on every change.
+      check('no auto-plan button or crop pickers', !$('#btnAutoPlan') && !doc.querySelector('#farmList select, #farmList button'), '');
       const setGrp = (i, field, v) => { const el = doc.querySelectorAll('#farmGroups [data-group]')[i].querySelector(`[data-group-field="${field}"]`); el.value = v; fire(el, 'change'); };
+      const cropAt = (box, season) => { const tr = box.querySelector(`tr[data-season="${season}"]`); return tr.classList.contains('cont') ? 'cont' : tr.dataset.crop; };
+      const notes = () => ($('#autoNotes').hidden ? '' : $('#autoNotes').textContent);
+      $('#autoCover').checked = false; fire($('#autoCover'), 'change');
       setGrp(0, 'type', 'III');
       setGrp(0, 'cols', '2');
       check('grid 2x1 makes A1 and B1', [...doc.querySelectorAll('#farmList .sp-label')].map((x) => x.textContent).join() === 'A1,B1', '');
       check('map draws one cell per sprinkler', doc.querySelectorAll('#farmMap .m-cell').length === 2, '');
-      doc.querySelector('#farmList .sprinkler [data-sp-action="bestAll"]').click();
       const sp1 = () => doc.querySelector('#farmList .sprinkler');
-      const cropOf = (season) => { const s = sp1().querySelector(`select[data-sp-field="cropId"][data-season="${season}"]`); return s && s.value; };
+      const cropOf = (season) => { const c = cropAt(sp1(), season); return c === 'cont' ? '' : c; };
       check('best spring at rank F is cauliflower', cropOf('spring') === 'cauliflower', cropOf('spring'));
-      check('best spring finisher is potato', sp1().querySelector('select[data-sp-field="fillerId"]').value === 'potato', '');
+      check('best spring finisher is potato', sp1().querySelector('tr[data-season="spring"]').dataset.filler === 'potato', '');
       const slotTexts = () => [...sp1().querySelectorAll('.slots')[0].querySelectorAll('.slot')].map((s) => s.textContent.trim());
       check('spring SFH slots left to right', slotTexts().join('|') === '1 160 Cauliflower seeds|2 80 Potato seeds', slotTexts().join('|'));
       const a1 = () => doc.querySelector('#farmMap .m-cell').textContent;
@@ -75,25 +78,35 @@
       doc.querySelector('[data-map-view="year"]').click();
       check('map year view lists seasons', /Sp Cauliflower → Potato/.test(a1()) && /Fa ↳ Hot pepper/.test(a1()), a1());
       doc.querySelector('[data-map-view="spring"]').click();
-      const tilesIn = sp1().querySelector('input[data-sp-field="tiles"]');
-      tilesIn.value = '76'; fire(tilesIn, 'change');
-      check('tiles edit updates load', /152 Cauliflower seeds/.test(sp1().textContent), '');
-      check('farm autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers[0].tiles === 76, '');
+
+      // Turning a sprinkler off leaves it out of the plan and totals; turning it back on plans it again.
+      const seedCost = () => { const tr = [...doc.querySelectorAll('.farm-costs tbody tr')].find((x) => /Total cost/.test(x.querySelector('th').textContent)); return parseFloat(tr.querySelector('strong').textContent.replace(/,/g, '')); };
+      const cost2 = seedCost();
+      doc.querySelectorAll('#farmMap [data-sp-toggle]')[1].click();
+      check('turned off sprinkler drawn hatched and left out', doc.querySelectorAll('#farmMap .m-cell.m-off').length === 1 && doc.querySelectorAll('#farmList .sprinkler').length === 1
+        && doc.querySelector('#farmList .sp-label').textContent === 'A1', '');
+      check('turned off sprinkler saved and not counted', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers[1].off === true
+        && JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers[1].seasons.spring.cropId === '' && Math.abs(seedCost() * 2 - cost2) < 2, `${seedCost()} vs ${cost2}`);
+      doc.querySelector('#farmMap .m-off [data-sp-toggle]').click();
+      check('turning it back on plans it', !doc.querySelector('#farmMap .m-off') && doc.querySelectorAll('#farmList .sprinkler').length === 2 && cropAt(doc.querySelectorAll('#farmList .sprinkler')[1], 'spring') === 'cauliflower', '');
       setGrp(0, 'cols', '1');
       check('shrinking grid removes sprinkler', doc.querySelectorAll('#farmList .sprinkler').length === 1, '');
 
-      const spTiles = () => doc.querySelector('#farmList .sprinkler input[data-sp-field="tiles"]').value;
+      setGrp(0, 'type', 'II');
+      check('sprinkler type re-plans', /48 Cauliflower seeds/.test(sp1().textContent) && cropOf('spring') === 'cauliflower', sp1().textContent.slice(0, 300));
+      check('farm autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers[0].tiles === 24, '');
+      const spType = () => $('#farmGroups [data-group-field="type"]').value;
       $('#farmName').value = 'Test farm'; fire($('#farmName'), 'change');
       $('#btnSave').click();
       const saves = JSON.parse(w.localStorage.getItem('coralIslandPlanner.saves') || '{}');
-      check('save writes named farm', saves['Test farm'] && saves['Test farm'].state.farm.sprinklers[0].tiles === 76 && /Test farm/.test($('#savedFarms').textContent), '');
+      check('save writes named farm', saves['Test farm'] && saves['Test farm'].state.farm.groups[0].type === 'II' && /Test farm/.test($('#savedFarms').textContent), '');
 
       $('#btnNew').click();
-      check('new starts a default farm', $('#farmName').value === 'New farm' && spTiles() === '80' && !cropOf('spring') && $('#cmpShowLocked').checked === false, `${spTiles()} ${cropOf('spring')}`);
+      check('new starts a default farm', $('#farmName').value === 'New farm' && spType() === 'III' && $('#autoCover').checked && $('#cmpShowLocked').checked === false, spType());
 
       $('#savedFarms').value = 'Test farm';
       $('#btnLoad').click();
-      check('load restores farm', spTiles() === '76' && cropOf('spring') === 'cauliflower' && $('#farmName').value === 'Test farm' && $('#cmpShowLocked').checked, spTiles());
+      check('load restores farm', spType() === 'II' && cropOf('spring') === 'cauliflower' && $('#farmName').value === 'Test farm' && $('#cmpShowLocked').checked, spType());
 
       const cur = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current'));
       check('autosave current state', cur && cur.name === 'Test farm' && !('plantings' in cur), '');
@@ -107,7 +120,7 @@
       w.URL.createObjectURL = origCreate;
       const text = exported ? await exported.text() : '';
       const parsed = text ? JSON.parse(text) : {};
-      check('export produces farm JSON', parsed.app === 'coral-island-crop-planner' && parsed.name === 'Test farm' && parsed.farm.sprinklers.length === 1 && parsed.farm.sprinklers[0].tiles === 76, '');
+      check('export produces farm JSON', parsed.app === 'coral-island-crop-planner' && parsed.name === 'Test farm' && parsed.farm.sprinklers.length === 1 && parsed.farm.sprinklers[0].tiles === 24, '');
 
       // Import into a fresh farm.
       $('#btnNew').click();
@@ -116,7 +129,7 @@
       $('#fileImport').files = dt.files;
       fire($('#fileImport'), 'change');
       await waitFor(() => /Imported/.test($('#status').textContent));
-      check('import restores farm', spTiles() === '76' && $('#farmName').value === 'Test farm' && doc.querySelectorAll('#farmList .sprinkler').length === 1, spTiles());
+      check('import restores farm', spType() === 'II' && $('#farmName').value === 'Test farm' && doc.querySelectorAll('#farmList .sprinkler').length === 1, spType());
       $('#status').textContent = '';
 
       // Bad import is rejected without wiping the farm.
@@ -125,7 +138,7 @@
       $('#fileImport').files = dt2.files;
       fire($('#fileImport'), 'change');
       await waitFor(() => /Import failed/.test($('#status').textContent));
-      check('bad import rejected', spTiles() === '76' && /Import failed/.test($('#status').textContent), $('#status').textContent);
+      check('bad import rejected', spType() === 'II' && /Import failed/.test($('#status').textContent), $('#status').textContent);
 
       // Fertilizer assumptions edit + reset.
       const fcost = doc.querySelector('#fertTable input[data-fert="fert3"][data-prop="cost"]');
@@ -145,12 +158,8 @@
         setGrp(0, 'rows', rows);
         $('#autoCover').checked = cover; fire($('#autoCover'), 'change');
         $('#autoGoal').value = 'profit'; fire($('#autoGoal'), 'change');
-        $('#btnAutoPlan').click();
-      };
-      const cropsIn = (season) => [...doc.querySelectorAll('#farmList .sprinkler')].map((b) => {
-        const s = b.querySelector(`select[data-sp-field="cropId"][data-season="${season}"]`);
-        return s ? s.value : 'cont';
-      });
+              };
+      const cropsIn = (season) => [...doc.querySelectorAll('#farmList .sprinkler')].map((b) => cropAt(b, season));
       const guideCard = (season) => [...doc.querySelectorAll('.guide-season')].find((c) => c.querySelector('h4').textContent === season).textContent;
       autoBuild(4, 2, true);
       const spring = cropsIn('spring');
@@ -196,7 +205,6 @@
       const labels = [...doc.querySelectorAll('#farmList .sp-label')].map((x) => x.textContent);
       check('groups label sprinklers with group number', labels.length === 17 && labels[0] === '1-A1' && labels[16] === '2-D2', labels.join());
       check('map draws one grid per group', doc.querySelectorAll('#farmMap .farm-map').length === 2 && doc.querySelectorAll('#farmMap .farm-map')[1].querySelectorAll('.m-cell').length === 8, '');
-      $('#btnAutoPlan').click();
       const sp2 = cropsIn('spring');
       check('auto-plan keeps large group on best crop', sp2.slice(0, 9).every((c) => c === 'cauliflower'), sp2.join());
       check('auto-plan puts must-grow crops on small group', ['carrot', 'daisy', 'peony', 'potato', 'turnip'].every((c) => sp2.slice(9).includes(c)), sp2.join());
@@ -231,7 +239,6 @@
       $('#startMode').value = 'fresh'; fire($('#startMode'), 'change');
       $('#startSeason').value = 'summer'; fire($('#startSeason'), 'change');
       $('#startDay').value = '3'; fire($('#startDay'), 'change');
-      $('#btnAutoPlan').click();
       const seasonOrder = (sel) => [...doc.querySelectorAll(sel)].map((h) => h.textContent);
       check('fresh start plans every season from the start season', cropsIn('spring').some((c) => c && c !== 'cont') && !/Before your fresh start/.test(doc.body.textContent)
         && seasonOrder('#farmGuide .guide-season h4').join() === 'Summer,Fall,Winter,Spring' && seasonOrder('#farmSummary .farm-costs thead th').slice(1, 5).join() === 'Summer,Fall,Winter,Spring', cropsIn('spring').join());
@@ -245,19 +252,11 @@
       check('running farm shows Spring first', seasonOrder('#farmGuide .guide-season h4').join() === 'Spring,Summer,Fall,Winter', seasonOrder('#farmGuide .guide-season h4').join());
       const rank0 = $('#setRank').value;
       $('#setRank').value = 'S'; fire($('#setRank'), 'change');
-      const winterSel = doc.querySelector('#farmList .sprinkler select[data-sp-field="cropId"][data-season="winter"]');
-      winterSel.value = 'snowdrop'; fire(winterSel, 'change');
-      check('snowdrop planted in winter ends in winter', cropsIn('spring')[0] !== 'cont', cropsIn('spring').join());
-      const spanBox = () => doc.querySelector('#farmList .sprinkler [data-sp-field="span"][data-season="winter"]');
-      check('running farm: no Winter -> Spring span', !spanBox(), '');
+      check('running farm: no Winter -> Spring span', !doc.querySelector('#farmList tr[data-span]') && !cropsIn('spring').includes('cont'), cropsIn('spring').join());
       $('#startMode').value = 'fresh'; fire($('#startMode'), 'change');
       $('#startSeason').value = 'winter'; fire($('#startSeason'), 'change');
       $('#startDay').value = '20'; fire($('#startDay'), 'change');
-      check('late winter start offers growing snowdrop into spring', spanBox() && !spanBox().checked && cropsIn('spring')[0] !== 'cont', '');
-      spanBox().checked = true; fire(spanBox(), 'change');
-      check('spanning snowdrop holds the sprinkler through spring', cropsIn('spring')[0] === 'cont' && /carries into Spring/.test(guideCard('Winter')), cropsIn('spring').join());
-      $('#btnAutoPlan').click();
-      const spans = [...doc.querySelectorAll('#farmList [data-sp-field="span"]:checked')].map((b) => b.dataset.season);
+      const spans = [...doc.querySelectorAll('#farmList tr[data-span]')].map((b) => b.dataset.season);
       check('auto-plan grows winter crops into spring after a late winter start', spans.length > 0 && spans.every((s) => s === 'winter') && cropsIn('spring').includes('cont'), spans.join());
       $('#startSeason').value = 'summer'; fire($('#startSeason'), 'change');
       $('#startDay').value = '3'; fire($('#startDay'), 'change');
@@ -266,30 +265,27 @@
       $('#autoFert').value = 'fert2'; fire($('#autoFert'), 'change');
       autoBuild(10, 10, true);
       $('#autoGoal').value = 'labor'; fire($('#autoGoal'), 'change');
-      $('#btnAutoPlan').click();
-      $('#shopComputer').checked = true; fire($('#shopComputer'), 'change');
+            $('#shopComputer').checked = true; fire($('#shopComputer'), 'change');
       check('online orders split above 20 item types', /place 2 orders/.test(shopCard('Fall')), shopCard('Fall').slice(0, 200));
       $('#shopComputer').checked = false; fire($('#shopComputer'), 'change');
       check('no order split when shopping in person', !/place 2 orders/.test(shopCard('Fall')), '');
       $('#setRank').value = rank0; fire($('#setRank'), 'change');
       check('start settings autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.start.day === 3, '');
       autoBuild(2, 1, true);
-      check('auto-plan reports too few sprinklers', /you need at least 6 sprinklers \(you have 2\)/.test($('#status').textContent), $('#status').textContent);
+      check('auto-plan reports too few sprinklers', /you need at least 6 sprinklers \(you have 2\)/.test(notes()), notes());
       autoBuild(3, 2, true);
-      check('minimum sprinklers grow every crop', /Plan built for 6 sprinklers/.test($('#status').textContent), $('#status').textContent);
+      check('minimum sprinklers grow every crop', !notes() && $('#autoNotes').hidden, notes());
       for (const [c, r] of [[7, 1], [4, 2], [3, 3]]) {
         autoBuild(c, r, true);
-        check(`carry-over leaves room with ${c * r} sprinklers`, /Plan built for/.test($('#status').textContent), $('#status').textContent);
+        check(`carry-over leaves room with ${c * r} sprinklers`, !notes(), notes());
       }
 
       // Value crops by raw or processed sale price.
       autoBuild(4, 4, true);
       $('#autoGoal').value = 'profit'; fire($('#autoGoal'), 'change');
-      $('#btnAutoPlan').click();
       const rawPicks = ['spring', 'summer', 'fall', 'winter'].map((s) => cropsIn(s).join()).join('|');
       check('raw value hides the processed note', !doc.querySelector('#farmSummary .value-note'), '');
       $('#autoValue').value = 'processed'; fire($('#autoValue'), 'change');
-      $('#btnAutoPlan').click();
       const procPicks = ['spring', 'summer', 'fall', 'winter'].map((s) => cropsIn(s).join()).join('|');
       check('processed value changes auto-plan picks', procPicks !== rawPicks, rawPicks + ' / ' + procPicks);
       check('processed value shows the note and saves', !!doc.querySelector('#farmSummary .value-note') && JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.auto.valueBy === 'processed', '');
@@ -301,27 +297,21 @@
       const setMode = (m) => { $('#autoGoal').value = m; fire($('#autoGoal'), 'change'); };
       const setMin = (k, v) => { const el = doc.querySelector(`#minYieldOpts [data-min="${k}"]`); el.value = v; fire(el, 'change'); };
       setGrp(0, 'cols', 4); setGrp(0, 'rows', 4);
-      setMode('even'); $('#btnAutoPlan').click();
-      const springItems = Object.values(produceOf()).map((c) => c[0].v[0]).filter((n) => n > 0);
+      setMode('even'); const springItems = Object.values(produceOf()).map((c) => c[0].v[0]).filter((n) => n > 0);
       check('even mode spreads produce across crops', springItems.length === 6 && Math.max(...springItems) / Math.min(...springItems) < 2.5, springItems.join());
       check('min yield inputs hidden outside min mode', doc.querySelector('#minYieldOpts').hidden, '');
       setMode('minYield');
       check('min yield inputs shown', !doc.querySelector('#minYieldOpts').hidden, '');
       $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
-      setMin('osmium', 5); $('#btnAutoPlan').click();
-      check('unreachable osmium reported', /Can't reach.*osmium/.test($('#status').textContent), $('#status').textContent);
+      setMin('osmium', 5); check('unreachable osmium reported', /Can't reach.*osmium/.test(notes()), notes());
       $('#autoFert').value = 'fert3'; fire($('#autoFert'), 'change');
-      setMin('osmium', 80); $('#btnAutoPlan').click();
-      const prod = produceOf();
-      check('min yield mode meets osmium minimum with safety margin', /Plan built for 16/.test($('#status').textContent) && Object.values(prod).every((c) => c.every((x) => !x.low)) && prod.Daisy[0].v[5] >= 88, $('#status').textContent + JSON.stringify(prod.Daisy));
-      setMin('osmium', 2000); $('#btnAutoPlan').click();
-      check('min yield shortfall gives sprinkler count', /you need at least \d+ sprinklers of \d+ tiles/.test($('#status').textContent) && /Below the minimum/.test($('#status').textContent), $('#status').textContent);
-      setMin('osmium', 0); setMin('silver', 200); $('#btnAutoPlan').click();
-      const prodS = produceOf();
-      check('min yield mode meets silver minimum', /Plan built for 16/.test($('#status').textContent) && Object.values(prodS).every((c) => c.every((x) => !x.low)) && prodS.Daisy[0].v[3] >= 200, $('#status').textContent + JSON.stringify(prodS));
+      setMin('osmium', 80); const prod = produceOf();
+      check('min yield mode meets osmium minimum with safety margin', !notes() && Object.values(prod).every((c) => c.every((x) => !x.low)) && prod.Daisy[0].v[5] >= 88, notes() + JSON.stringify(prod.Daisy));
+      setMin('osmium', 2000); check('min yield shortfall gives sprinkler count', /you need at least \d+ sprinklers of \d+ tiles/.test(notes()) && /Below the minimum/.test(notes()), notes());
+      setMin('osmium', 0); setMin('silver', 200); const prodS = produceOf();
+      check('min yield mode meets silver minimum', !notes() && Object.values(prodS).every((c) => c.every((x) => !x.low)) && prodS.Daisy[0].v[3] >= 200, notes() + JSON.stringify(prodS));
       check('five quality minimums saved', Object.keys(JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.auto.min).join() === 'basic,bronze,silver,gold,osmium', '');
-      setMode('oneEach'); $('#autoCover').checked = false; fire($('#autoCover'), 'change'); $('#btnAutoPlan').click();
-      const prod1 = produceOf();
+      setMode('oneEach'); $('#autoCover').checked = false; fire($('#autoCover'), 'change'); const prod1 = produceOf();
       const yearSeasons = Object.values(prod1).map((c) => c.filter((x) => x.v[0] > 0).length);
       check('every-crop-once mode grows each crop in some season', doc.querySelector('#minYieldOpts').hidden && Object.keys(prod1).length >= 16 && yearSeasons.every((n) => n >= 1)
         && yearSeasons.some((n) => n < 4), $('#status').textContent + JSON.stringify(Object.keys(prod1)));
@@ -336,48 +326,40 @@
       $('#autoSelfFund').checked = true; fire($('#autoSelfFund'), 'change');
       const amount = (t) => { const m = (t || '').replace(/\u2212/g, '-').match(/-?[\d,]+(\.\d+)?/); return m ? parseFloat(m[0].replace(/,/g, '')) : NaN; };
       const costRow = () => [...doc.querySelectorAll('.farm-costs tbody tr')].find((tr) => /Total cost/.test(tr.querySelector('th').textContent));
-      $('#btnAutoPlan').click();
       const firstCost = amount(costRow().querySelectorAll('td')[0].textContent);
       check('low starting gold limits the start season', firstCost > 0 && firstCost <= 20000 && !doc.querySelector('.fund-short'),
         $('#status').textContent + costRow().textContent);
       $('#autoFillFrom').value = 'top'; fire($('#autoFillFrom'), 'change');
-      $('#btnAutoPlan').click();
-      const springOf = () => Object.fromEntries([...doc.querySelectorAll('#farmList .sprinkler')].map((el) => [el.querySelector('.sp-label').textContent,
-        el.querySelector('select[data-sp-field="cropId"][data-season="spring"]').value]));
+      const springOf = () => Object.fromEntries([...doc.querySelectorAll('#farmList .sprinkler')].map((el) => [el.querySelector('.sp-label').textContent, cropAt(el, 'spring')]));
       const sp0 = springOf();
       const emptyAt = Object.keys(sp0).filter((k) => !sp0[k]);
       const filledAt = Object.keys(sp0).filter((k) => sp0[k]);
       check('fill from top center leaves far sprinklers empty', sp0.B1 && emptyAt.length && filledAt.every((k) => /^[BC][12]$/.test(k)), JSON.stringify(sp0));
       $('#autoFillFrom').value = 'center'; fire($('#autoFillFrom'), 'change');
-      $('#btnAutoPlan').click();
       const spC = springOf();
       const mirrored = ['1', '2', '3', '4'].every((r) => spC['A' + r] === spC['D' + r]) && ['1', '2', '3', '4'].filter((r) => spC['B' + r] !== spC['C' + r]).length <= 1;
       check('fill from center mirrors crops left to right', mirrored && new Set(Object.values(spC)).size > 1, JSON.stringify(spC));
       $('#autoFillFrom').value = 'corner'; fire($('#autoFillFrom'), 'change');
       const rowOf = (re) => [...doc.querySelectorAll('.farm-costs tbody tr')].find((tr) => re.test(tr.querySelector('th').textContent.trim()));
       const yearProfit = () => amount(rowOf(/^Profit$/).querySelectorAll('td')[4].textContent);
-      const emptySpring = () => [...doc.querySelectorAll('#farmList select[data-sp-field="cropId"][data-season="spring"]')].filter((el) => !el.value).length;
+      const emptySpring = () => cropsIn('spring').filter((c) => !c).length;
       const bulkProfit = yearProfit(), bulkEmpty = emptySpring();
       $('#startGoldFor').value = 'firstDay'; fire($('#startGoldFor'), 'change');
-      $('#btnAutoPlan').click();
       check('first-day gold plants more sprinklers', amount(rowOf(/^Minimum on first day/).querySelectorAll('td')[0].textContent) <= 20000 && emptySpring() < bulkEmpty,
         `${emptySpring()} vs ${bulkEmpty} ` + rowOf(/^Minimum on first day/).textContent);
       $('#startGoldFor').value = 'bulk'; fire($('#startGoldFor'), 'change');
       $('#autoRampUp').checked = true; fire($('#autoRampUp'), 'change');
-      $('#btnAutoPlan').click();
-      check('build up gold first earns more', yearProfit() > bulkProfit && /building up gold/.test($('#status').textContent), `${yearProfit()} vs ${bulkProfit} ${$('#status').textContent}`);
+      check('build up gold first earns more', yearProfit() > bulkProfit && /building up gold/.test(notes()), `${yearProfit()} vs ${bulkProfit} ${notes()}`);
       $('#autoRampUp').checked = false; fire($('#autoRampUp'), 'change');
       check('fresh start checks the yearly cadence', !!doc.querySelector('.fund-cadence'), '');
       $('#startMode').value = 'running'; fire($('#startMode'), 'change');
-      $('#btnAutoPlan').click();
       check('each season pays for the next', /Sales \(safe estimate\)/.test(doc.querySelector('tr.sales')?.textContent || '') && /random crop quality.*\d+%/.test(doc.querySelector('.sales-note')?.textContent || '') && !doc.querySelector('tr.after-next td.neg') && !doc.querySelector('.fund-short')
-        && !/Not enough gold/.test($('#status').textContent), $('#status').textContent + fundText('after-next'));
+        && !/Not enough gold/.test(notes()), notes() + fundText('after-next'));
       check('profit after next season shown', doc.querySelectorAll('.sprinkler .after-next').length > 0 && /after \w+ supplies/.test(doc.querySelector('.sprinkler .after-next').textContent)
         && doc.querySelectorAll('tr.after-next td').length === 5, doc.querySelector('.sprinkler .after-next')?.textContent);
       const afterCells = [...doc.querySelectorAll('tr.after-next td')].map((td) => amount(td.firstChild.textContent));
       check('profit after supplies summed for the year', afterCells.length === 5 && Math.abs(afterCells.slice(0, 4).reduce((a, x) => a + x, 0) - afterCells[4]) <= 4, afterCells.join());
       $('#autoCarry').checked = true; fire($('#autoCarry'), 'change');
-      $('#btnAutoPlan').click();
       check('carried savings never go below zero', doc.querySelector('tr.fund-saved') && !doc.querySelector('tr.fund-saved td.neg') && !doc.querySelector('.fund-short'),
         $('#status').textContent + fundText('fund-saved'));
       $('#autoCarry').checked = false; fire($('#autoCarry'), 'change');
@@ -391,16 +373,13 @@
       check('Quality Crop skill can be on with SFH', qBox.checked && $('#autoSfh').checked, '');
       check('SFH group notes skill not applied', /doesn't apply/.test(doc.querySelector('.group-row .skill-note')?.textContent || '')
         && doc.querySelectorAll('.sprinkler .skill-note').length === 16, '');
-      const spBox = doc.querySelector('[data-sp-field="sfh"]');
-      spBox.checked = false; fire(spBox, 'change');
-      check('mixed group note counts SFH sprinklers', /15 of 16 use Auto SFH/.test(doc.querySelector('.group-row .skill-note')?.textContent || ''), doc.querySelector('.group-row')?.textContent);
       qBox.checked = false; fire(qBox, 'change');
       check('no skill notes when skill off', !doc.querySelector('.skill-note'), '');
       $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
       $('#autoSfh').checked = false; fire($('#autoSfh'), 'change');
       $('#autoCover').checked = false; fire($('#autoCover'), 'change');
       const yearTotal = () => [...doc.querySelectorAll('.sp-year strong')].reduce((t, el) => t + parseFloat(el.textContent.replace(/[^\d.-]/g, '')), 0);
-      const planWith = (f) => { $('#autoFert').value = f; fire($('#autoFert'), 'change'); $('#btnAutoPlan').click(); return yearTotal(); };
+      const planWith = (f) => { $('#autoFert').value = f; fire($('#autoFert'), 'change'); return yearTotal(); };
       const fixed = ['none', 'fert1', 'fert2', 'fert3'].map((f) => planWith(f));
       const bestTotal = planWith('best');
       const used = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers.map((sp) => sp.seasons.spring.fertilizer);

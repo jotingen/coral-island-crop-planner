@@ -125,6 +125,8 @@
             for (const s of D.SEASONS) sp.seasons[s].fertilizer = farm.auto.fertilizer === 'best' ? 'none' : farm.auto.fertilizer;
           }
           sp.name = multi ? `${gi + 1}-${posLabel(x, y)}` : posLabel(x, y);
+          const t = D.SPRINKLERS.find((st) => st.id === grp.type);
+          Object.assign(sp, { type: t.id, tiles: t.tiles, sfh: farm.auto.sfh });
           out.push(sp);
         }
       }
@@ -135,7 +137,7 @@
   function defaultSprinkler(type, name) {
     const t = D.SPRINKLERS.find((x) => x.id === type) || D.SPRINKLERS[2];
     return {
-      id: newId(), name, type: t.id, tiles: t.tiles, sfh: true, g: '', x: 0, y: 0,
+      id: newId(), name, type: t.id, tiles: t.tiles, sfh: true, off: false, g: '', x: 0, y: 0,
       seasons: Object.fromEntries(D.SEASONS.map((s) => [s, { cropId: '', fertilizer: 'none', fillerId: '', span: false }])),
     };
   }
@@ -148,6 +150,7 @@
     sp.y = clampInt(raw.y, 0, GRID_MAX - 1, 0);
     sp.tiles = clampInt(raw.tiles, 1, 80, sp.tiles);
     if (typeof raw.sfh === 'boolean') sp.sfh = raw.sfh;
+    sp.off = raw.off === true;
     const rs = raw.seasons || {};
     for (const s of D.SEASONS) {
       const v = rs[s] || {};
@@ -348,10 +351,6 @@
     (best ? [['best', 'Best (compare all)']] : []).concat(D.FERTILIZERS.map((f) => [f.id, f.name])),
     sel,
   );
-  const cropOptions = (season, sel) => options(
-    D.CROPS.filter((c) => c.seasons.includes(season)).map((c) => [c.id, c.name + (C.rankAllows(c.rank, state.settings.rank) ? '' : ` (rank ${c.rank})`)]),
-    sel,
-  );
   // Machines needed to turn the farm's expected harvest into each crop's best product (for reference;
   // sales are counted raw). A machine is loaded `refills` times a day, so each item holds it for its
   // processing time rounded up to the next load.
@@ -491,6 +490,8 @@
   // ---------- Farm (sprinklers) ----------
 
   const allowedCrops = () => D.CROPS.filter((c) => C.rankAllows(c.rank, state.settings.rank));
+  // Sprinklers that are planted: turned-off ones (blocked spots) are left out of plans and totals.
+  const activeSps = () => state.farm.sprinklers.filter((sp) => !sp.off);
 
   // Auto SFH replants and fertilizes every fresh seed, so those are always on for SFH sprinklers.
   function farmOpts(sp, fertId) {
@@ -605,10 +606,6 @@
     return p.money[season];
   }
 
-  function bestFor(sp, season, fertId) {
-    return candidates(sp, season, fertId)[0] || null;
-  }
-
   // Fills crops into the grid, one season at a time. Picks are made first, then sorted weakest first
   // onto the free sprinklers (smallest first, then from the farthest backwards, see fillOrder), so the
   // best crop forms one block around the fill point.
@@ -692,7 +689,7 @@
     }
   }
 
-  function autoPlan(sps = state.farm.sprinklers, fund = {}) {
+  function autoPlan(sps = activeSps(), fund = {}) {
     let gold = fund.gold == null ? Infinity : fund.gold;
     const ledger = {};
     const poor = {};
@@ -913,7 +910,7 @@
   // Auto-plan with the farm's gold limits: a fresh start's starting gold pays for the start season;
   // with "Each season pays for the next", every season's profit pays for the next one's supplies. A fresh
   // start's last season pays for the yearly plan's start season, so you can switch to it next year.
-  function planFunded(sps = state.farm.sprinklers) {
+  function planFunded(sps = activeSps()) {
     const a = state.farm.auto;
     const st = state.farm.start;
     const fresh = freshStart();
@@ -942,7 +939,7 @@
   let cadenceCache = { key: '', cost: 0 };
   function yearlyStartCost() {
     const st = state.farm.start;
-    const sps = state.farm.sprinklers;
+    const sps = activeSps();
     const key = JSON.stringify([state.settings, state.fertilizers, state.farm.auto, st.season, sps.map((sp) => [sp.tiles, sp.sfh])]);
     if (cadenceCache.key !== key) {
       const copies = sps.map((sp) => Object.assign({}, sp, { seasons: Object.fromEntries(D.SEASONS.map((s) => [s, Object.assign({}, sp.seasons[s])])) }));
@@ -1080,12 +1077,10 @@
     if (!row.r.harvestDays.length) return '';
     if (!row.isLast) return '<span class="hint">Keeps growing into next season</span>';
     if (row.free == null) return '<span class="hint">Uses the whole season</span>';
-    const cfgSeason = row.carry.start;
     const best = row.fillers[0];
-    const sel = row.filler ? row.filler.crop.id : '';
-    const opts = [['', `None (empty from day ${row.free})`]].concat(
-      row.fillers.map((f, i) => [f.crop.id, `${f.crop.name}: +${money(pickValue(f.r))}${state.farm.auto.valueBy === 'processed' ? ' processed' : ''}${i === 0 ? ' (best)' : ''}`]),
-    );
+    const head = row.filler
+      ? `<b>${esc(row.filler.crop.name)}</b> from day ${row.free}`
+      : `Empty from day ${row.free}`;
     let tip = '';
     if (row.filler) {
       const f = row.filler;
@@ -1098,7 +1093,7 @@
     } else {
       tip = `<div class="hint">Nothing matures in ${D.SEASON_DAYS - row.free} days</div>`;
     }
-    return `<select data-sp-field="fillerId" data-season="${cfgSeason}" ${row.fillers.length ? '' : 'disabled'}>${options(opts, sel)}</select>${tip}`;
+    return `${head}${tip}`;
   }
 
   // Season-by-season to-do list built from the sprinkler rows: what to keep, what to load on day 1,
@@ -1299,7 +1294,7 @@
   }
 
   function renderFarm() {
-    const sps = state.farm.sprinklers;
+    const sps = activeSps();
     renderAuto();
 
     const all = sps.map((sp) => ({ sp, rows: computeSprinkler(sp) }));
@@ -1322,19 +1317,16 @@
         if (row.kind === 'cont') {
           crop = `<span class="cont">${esc(row.r.crop.name)} <span class="badge">from ${cap(row.carry.start)}</span></span>`;
           fert = esc(fertilizer(row.carry.cfg.fertilizer).name);
+        } else if (row.kind === 'empty') {
+          crop = '<span class="hint">empty</span>';
+          fert = '';
         } else {
-          const crops = options([['', '— empty —']], cfg.cropId) + cropOptions(row.season, cfg.cropId);
-          const c = D.CROPS_BY_ID[cfg.cropId];
-          const flags = c && !C.rankAllows(c.rank, state.settings.rank) ? `<span class="badge warn">needs rank ${c.rank}</span>` : '';
-          const span = c && canSpan(c, row.season)
-            ? `<label class="hint span-opt" title="Keep replanting into ${cap(nextSeason(row.season))} instead of stopping at day 28. Useful when it can't mature in time this season; it holds the sprinkler through ${cap(nextSeason(row.season))}"><input type="checkbox" data-sp-field="span" data-season="${row.season}"${cfg.span ? ' checked' : ''}> grow into ${cap(nextSeason(row.season))}</label>`
-            : '';
-          crop = `<select data-sp-field="cropId" data-season="${row.season}">${crops}</select>${flags}${span}`;
-          fert = `<select data-sp-field="fertilizer" data-season="${row.season}">${fertOptions(cfg.fertilizer, sp.sfh)}</select>`;
+          const span = cfg.span ? ` <span class="badge" title="Keeps replanting into ${cap(nextSeason(row.season))} instead of stopping at day 28">grows into ${cap(nextSeason(row.season))}</span>` : '';
+          crop = `${esc(row.r.crop.name)}${span}`;
+          fert = esc(fertilizer(cfg.fertilizer).name);
         }
         const harvest = row.kind === 'empty' ? '' : `${row.part.harvests}${row.days.length ? ` <span class="days">day ${row.days.join(', ')}</span>` : ''}`;
-        const best = row.kind === 'cont' ? '' : `<button type="button" class="ghost small" data-sp-best="${row.season}" title="Pick the most profitable crop (and finisher) for this season">Best</button>`;
-        return `<tr class="${row.kind}">
+        return `<tr class="${row.kind}" data-season="${row.season}" data-crop="${row.kind === 'empty' ? '' : esc(row.r.crop.id)}" data-filler="${row.filler ? esc(row.filler.crop.id) : ''}"${cfg.span && row.kind === 'start' ? ' data-span' : ''}>
           <td class="season-cell">${cap(row.season)}${firstDay(row.season) > 1 ? `<div class="hint">from day ${firstDay(row.season)}</div>` : ''}</td>
           <td class="left">${crop}</td>
           <td>${fert}</td>
@@ -1342,22 +1334,19 @@
           <td class="left">${loadText(sp, row, rows)}${row.setup ? `<div class="hint">Cost on day ${firstDay(row.season)}: ${money(row.setup)}</div>` : ''}</td>
           <td class="left filler">${fillerCell(sp, row)}</td>
           <td class="${signClass(row.profit)}">${row.kind === 'empty' ? '' : `${money(row.profit)}<div class="hint after-next ${signClass(after)}" title="This season's profit minus the seeds and fertilizer for ${cap(next.season)} on this sprinkler">after ${cap(next.season)} supplies: ${money(after)}</div>`}</td>
-          <td>${best}</td>
         </tr>`;
       }).join('');
+      const type = D.SPRINKLERS.find((t) => t.id === sp.type);
       return `<div class="sprinkler" data-sp="${esc(sp.id)}" id="sp-${esc(sp.id)}">
         <div class="sp-head">
           <strong class="sp-label">${esc(sp.name)}</strong>
-          <select data-sp-field="type" aria-label="Sprinkler type">${options(D.SPRINKLERS.map((t) => [t.id, t.name]), sp.type)}</select>
-          <label title="Watered tiles you actually plant (fewer if something blocks the area)">Tiles <input data-sp-field="tiles" type="number" min="1" max="80" value="${sp.tiles}"></label>
-          <label title="Auto SFH plants, fertilizes and harvests every morning"><input data-sp-field="sfh" type="checkbox"${sp.sfh ? ' checked' : ''}> Auto SFH</label>
+          <span class="hint">${esc(type.name)}, ${sp.tiles} tiles${sp.sfh ? ', Auto SFH' : ''}</span>
           ${sp.sfh && state.settings.qualitySkill ? '<span class="hint skill-note" title="SFH harvests don\'t trigger skills">Quality Crop skill not applied</span>' : ''}
           <span class="grow"></span>
           <span class="sp-year">Year: <strong class="${signClass(year)}">${money(year)}</strong></span>
-          <button type="button" class="small" data-sp-action="bestAll" title="Pick the best crop for every season">Best for all seasons</button>
         </div>
         <div class="table-wrap"><table class="data farm">
-          <thead><tr><th>Season</th><th>Crop</th><th>Fertilizer</th><th>Harvests</th><th>Load for season</th><th>Last days of season</th><th>Profit</th><th></th></tr></thead>
+          <thead><tr><th>Season</th><th>Crop</th><th>Fertilizer</th><th>Harvests</th><th>Load for season</th><th>Last days of season</th><th>Profit</th></tr></thead>
           <tbody>${body}</tbody>
         </table></div>
       </div>`;
@@ -1396,7 +1385,7 @@
       : '';
     $('#farmGuide').innerHTML = renderGuide(all);
     $('#farmShop').innerHTML = renderShop(all);
-    $('#farmMap').innerHTML = renderMap(all);
+    $('#farmMap').innerHTML = renderMap(state.farm.sprinklers.map((sp) => all.find((x) => x.sp === sp) || { sp, rows: null }));
     renderFruit();
   }
 
@@ -1513,7 +1502,7 @@
         if (none.length) notes.push(`<p class="hint">${none.map(cap).join(', ')} grows nothing at your rank, so the next season's supplies come out of savings.</p>`);
       }
       const fix = bad.filter((s) => !(fresh && s === shown[3]));
-      if (fix.length) notes.push(`<p class="hint neg fund-short">${fix.map(cap).join(', ')}: ${a.carry ? 'savings run out paying' : 'profit doesn\'t pay'} for the next season's supplies. Click Auto-plan crops to fix the plan.</p>`);
+      if (fix.length) notes.push(`<p class="hint neg fund-short">${fix.map(cap).join(', ')}: ${a.carry ? 'savings run out paying' : 'profit doesn\'t pay'} for the next season's supplies.</p>`);
       if (fresh) {
         notes.push(bad.includes(shown[3])
           ? `<p class="hint neg fund-cadence">Funding is too limited to reach the yearly cadence in the first year: ${cap(shown[3])} doesn't pay for the yearly plan's ${cap(first)} supplies (Running for years, ${money(tail)}). Stay on this plan another year, or start with more gold.</p>`
@@ -1524,7 +1513,7 @@
       const day1 = st.goldFor === 'firstDay';
       const need = day1 ? minSetup[first] : spend[first];
       const over = need > st.gold + 0.5;
-      notes.push(`<p class="hint${over ? ' neg' : ''}">Starting gold ${money(st.gold)}; ${day1 ? `${cap(first)}'s first planting costs ${money(need)} (the rest, ${money(spend[first] - need)}, comes from ${cap(first)}'s harvests)` : `${cap(first)} supplies cost ${money(need)}`}.${over ? ' Click Auto-plan crops to fit the plan to it.' : ''}</p>`);
+      notes.push(`<p class="hint${over ? ' neg' : ''}">Starting gold ${money(st.gold)}; ${day1 ? `${cap(first)}'s first planting costs ${money(need)} (the rest, ${money(spend[first] - need)}, comes from ${cap(first)}'s harvests)` : `${cap(first)} supplies cost ${money(need)}`}.</p>`);
     }
     return { rows, notes: notes.join('') };
   }
@@ -1655,14 +1644,20 @@
       for (let x = 0; x < grp.cols; x++) cells.push(`<div class="m-colh">${colLetter(x)}</div>`);
       all.filter(({ sp }) => sp.g === grp.id).forEach(({ sp, rows }) => {
         if (sp.x === 0) cells.push(`<div class="m-rowh">${sp.y + 1}</div>`);
+        const toggle = `<button type="button" class="m-toggle" data-sp-toggle="${esc(sp.id)}" aria-pressed="${!sp.off}" title="${sp.off ? 'Turn this sprinkler back on' : 'Turn this sprinkler off (blocked or unused spot); the plan skips it'}" aria-label="Turn ${esc(sp.name)} ${sp.off ? 'on' : 'off'}">${sp.off ? 'off' : 'on'}</button>`;
+        if (!rows) {
+          cells.push(`<div class="m-cell m-off"><div class="m-head"><b>${esc(sp.name)}</b>${toggle}</div><div class="m-note m-quiet">Not used</div></div>`);
+          return;
+        }
         const c = view === 'year' ? { body: mapYearCell(sp, rows), hue: '' }
           : day != null ? mapDayCell(sp, rows, view, dd.needs, day, rest) : mapSeasonCell(sp, rows, view);
-        const type = `${sp.type}${sp.tiles !== D.SPRINKLERS.find((t) => t.id === sp.type).tiles ? ` · ${sp.tiles}t` : ''}${sp.sfh ? ' · SFH' : ''}`;
+        const type = `${sp.type}${sp.sfh ? ' · SFH' : ''}`;
         cells.push(`<div class="m-cell${view === 'year' ? ' m-year' : ''}${view !== 'year' && !c.hue ? ' m-blank' : ''}${c.idle ? ' m-idle' : ''}" ${c.hue} data-goto="${esc(sp.id)}" title="Click for details">
-          <div class="m-head"><b>${esc(sp.name)}</b><span>${type}</span></div>${c.body}</div>`);
+          <div class="m-head"><b>${esc(sp.name)}</b><span>${type}</span>${toggle}</div>${c.body}</div>`);
       });
       const t = D.SPRINKLERS.find((x) => x.id === grp.type);
-      const title = groups.length > 1 ? `<h4 class="m-group">Group ${gi + 1}: ${grp.cols}×${grp.rows} ${esc(t.name)}</h4>` : '';
+      const offs = all.filter(({ sp }) => sp.g === grp.id && sp.off).length;
+      const title = groups.length > 1 || offs ? `<h4 class="m-group">${groups.length > 1 ? `Group ${gi + 1}: ` : ''}${grp.cols}×${grp.rows} ${esc(t.name)}${offs ? `, ${offs} off` : ''}</h4>` : '';
       return `<div class="map-group">${title}<div class="map-wrap"><div class="farm-map" style="--cols: ${grp.cols}">${cells.join('')}</div></div></div>`;
     }).join('');
     const mode = `<span class="seg map-mode" role="group" aria-label="Map mode">${[['bulk', 'Bulk'], ['daily', 'Day by day']].map(([v, t]) => `<button type="button" class="ghost small${state.farm.mapMode === v ? ' active' : ''}" data-map-mode="${v}">${t}</button>`).join('')}</span>`;
@@ -1681,7 +1676,7 @@
           <span class="hint map-day-sum">${rest ? `Day ${day} to the end of ${cap(view)}` : `Day ${day} (${weekday(day)})`}: ${n} sprinkler${n === 1 ? '' : 's'}, <b>${money(gold)}</b>.${shopNote}</span></div>`;
       }
     }
-    return `<div class="map-bar"><strong>Farm map</strong> ${mode} ${tabs}<span class="hint">Click a sprinkler to edit it. SFH slots are listed left to right.</span></div>${dayBar}${grids}`;
+    return `<div class="map-bar"><strong>Farm map</strong> ${mode} ${tabs}<span class="hint">Click a sprinkler for details; its on/off switch turns it off for blocked or unused spots. SFH slots are listed left to right.</span></div>${dayBar}${grids}`;
   }
 
   function renderAuto() {
@@ -1725,154 +1720,118 @@
     $('#autoSelfFund').checked = a.selfFund;
     $('#autoCarry').checked = a.carry;
     $('#autoCarry').disabled = !a.selfFund;
+    $('#autoNotes').innerHTML = planNotes.map((m) => `<p>${esc(m)}</p>`).join('');
+    $('#autoNotes').hidden = !planNotes.length;
   }
 
-  function applyBest(sp, season) {
-    const cfg = sp.seasons[season];
-    const best = bestFor(sp, season, state.farm.auto.fertilizer === 'best' ? 'best' : cfg.fertilizer);
-    if (!best) { cfg.cropId = ''; cfg.fillerId = ''; return null; }
-    cfg.cropId = best.crop.id;
-    cfg.fertilizer = best.fert;
-    cfg.fillerId = best.filler ? best.filler.crop.id : '';
-    cfg.span = !!best.span;
-    return best;
+  // Plans every sprinkler from the farm settings. Called on every change that affects the plan;
+  // notes about what couldn't be fitted are shown in the Auto-plan card.
+  let planNotes = [];
+  function replan() {
+    for (const sp of state.farm.sprinklers) if (sp.off) for (const s of D.SEASONS) Object.assign(sp.seasons[s], { cropId: '', fillerId: '', span: false });
+    if (!activeSps().length) { planNotes = []; return; }
+    const { skipped, short, poor, end } = planFunded();
+  const sps = activeSps();
+  const list = (pick) => D.SEASONS.map((s) => [s, pick(s)]).filter(([, v]) => v.length).map(([s, v]) => `${cap(s)}: ${v.join(', ')}`).join('; ');
+  const fmt = (xs) => [...new Set(xs.map((x) => `${x.name} (${x.what})`))];
+  const broke = (s) => poor[s].empty || poor[s].changed || poor[s].ramp;
+  const leftOut = list((s) => (broke(s) ? [] : skipped[s]));
+  const under = list((s) => (broke(s) ? [] : fmt(short[s].filter((x) => !x.never))));
+  const gold = list((s) => (broke(s) ? [
+    poor[s].ramp && 'building up gold, so required crops and minimums wait',
+    poor[s].empty && `${poor[s].empty} sprinkler(s) left empty`,
+    poor[s].changed && `${poor[s].changed} changed to other crops`,
+    ...[...new Set(skipped[s].concat(poor[s].missing))].map((n) => `no ${n}`),
+    (() => { const n = fmt(short[s].filter((x) => !x.never)).length; return n && `${n} crop(s) below their minimum`; })(),
+  ].filter(Boolean) : []));
+  const never = list((s) => fmt(short[s].filter((x) => x.never)));
+  const msgs = [];
+  if (leftOut || under) {
+    const counts = new Map();
+    for (const sp of sps) counts.set(sp.tiles, (counts.get(sp.tiles) || 0) + 1);
+    const tiles = [...counts].sort((x, y) => y[1] - x[1])[0][0];
+    const byMins = minsOf(state.farm.auto).some(Boolean);
+    const need = minSprinklers(byMins ? tiles : 1);
+    const size = byMins ? ` of ${tiles} tiles` : '';
+    msgs.push(`Not enough sprinklers for this in any combination: you need at least ${need == null ? 'more than 4096' : need} sprinklers${size} (you have ${sps.length}).`);
+    if (leftOut) msgs.push(`Left out: ${leftOut}.`);
+    if (under) msgs.push(`Below the minimum (with the safety margin): ${under}.`);
+  }
+  if (gold) msgs.push(`Fitted to your gold: ${gold}.`);
+  const s0 = state.farm.start.season;
+  if (freshStart() && state.farm.start.gold > 0 && poor[s0] && poor[s0].empty === sps.length) msgs.push(`Starting gold ${money(state.farm.start.gold)} can't pay for ${state.farm.start.goldFor === 'firstDay' ? `the first ${cap(s0)} planting` : `a whole ${cap(s0)}`} on even one sprinkler${state.farm.start.goldFor === 'firstDay' ? '' : ' (seeds and fertilizer for every replant are bought up front)'}.`);
+  if (state.farm.auto.selfFund && end < -0.5) {
+    msgs.push(freshStart()
+      ? `Not enough gold to reach the yearly cadence in the first year: short by about ${money(-end)} for the yearly plan's ${cap(state.farm.start.season)}.`
+      : `Not enough gold: ${cap(planOrder()[3])} can't pay for ${cap(planOrder()[0])} even with ${cap(planOrder()[0])} empty; short by about ${money(-end)}.`);
+  }
+  if (never) msgs.push(`Can't reach with your seed upgrade and fertilizer (no chance of that quality, or no harvest when started that season): ${never}.`);
+  planNotes = msgs;
   }
 
   function bindFarm() {
-const farm = () => state.farm;
-const changed = () => { persist(); renderFarm(); };
-const planned = (list) => list.filter((sp) => D.SEASONS.some((s) => sp.seasons[s].cropId));
-const groupOf = (el) => {
-  const row = el.closest('[data-group]');
-  return row && farm().groups.find((g) => g.id === row.dataset.group);
+    const farm = () => state.farm;
+    // Plan changes re-plan every sprinkler; view changes (map tabs, shop options) only re-render.
+    const changed = () => { replan(); persist(); renderFarm(); };
+    const viewChanged = () => { persist(); renderFarm(); };
+    const groupOf = (el) => {
+      const row = el.closest('[data-group]');
+      return row && farm().groups.find((g) => g.id === row.dataset.group);
     };
-$('#farmGroups').addEventListener('change', (e) => {
-  const t = e.target;
-  const grp = groupOf(t);
-  if (!grp || !t.dataset.groupField) return;
-  const field = t.dataset.groupField;
-  if (field === 'type') {
-    const st = D.SPRINKLERS.find((x) => x.id === t.value);
-    grp.type = st.id;
-    for (const sp of farm().sprinklers) if (sp.g === grp.id) { sp.type = st.id; sp.tiles = st.tiles; }
-    changed();
-    return;
-  }
-  const v = clampInt(t.value, 1, GRID_MAX, grp[field]);
-  const cols = field === 'cols' ? v : grp.cols;
-  const rows = field === 'rows' ? v : grp.rows;
-  const lost = planned(farm().sprinklers.filter((sp) => sp.g === grp.id && (sp.x >= cols || sp.y >= rows)));
-  if (lost.length && !confirm(`Shrinking the group removes ${lost.length} planned sprinkler(s). Continue?`)) {
-    renderAuto();
-    return;
-  }
-  grp.cols = cols;
-  grp.rows = rows;
-  syncGrid(farm());
-  changed();
-});
-$('#farmGroups').addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-group-remove]');
-  const grp = btn && groupOf(btn);
-  if (!grp) return;
-  const n = planned(farm().sprinklers.filter((sp) => sp.g === grp.id)).length;
-  if (n && !confirm(`Remove this group and its ${n} planned sprinkler(s)?`)) return;
-  farm().groups = farm().groups.filter((g) => g !== grp);
-  syncGrid(farm());
-  changed();
-});
-$('#btnAddGroup').addEventListener('click', () => {
-  if (farm().groups.length >= GROUP_MAX) return;
-  farm().groups.push(defaultGroup('II'));
-  syncGrid(farm());
-  changed();
-});
-$('#autoSfh').addEventListener('change', () => {
-  farm().auto.sfh = $('#autoSfh').checked;
-  for (const sp of farm().sprinklers) sp.sfh = farm().auto.sfh;
-  changed();
-});
-$('#autoFert').addEventListener('change', () => {
-  farm().auto.fertilizer = $('#autoFert').value;
-  if (farm().auto.fertilizer !== 'best') for (const sp of farm().sprinklers) for (const s of D.SEASONS) sp.seasons[s].fertilizer = farm().auto.fertilizer;
-  changed();
-});
-$('#autoGoal').addEventListener('change', () => { farm().auto.goal = $('#autoGoal').value; changed(); });
-$('#autoValue').addEventListener('change', () => { farm().auto.valueBy = $('#autoValue').value; changed(); });
-$('#autoFillFrom').addEventListener('change', () => { farm().auto.fillFrom = $('#autoFillFrom').value; changed(); });
-$('#minYieldOpts').addEventListener('change', (e) => {
-  const k = e.target.dataset.min;
-  if (!k) return;
-  farm().auto.min[k] = clampInt(e.target.value, 0, 100000, 0);
-  changed();
-});
-$('#autoCover').addEventListener('change', () => { farm().auto.coverAll = $('#autoCover').checked; changed(); });
-const startChanged = () => {
-  changed();
-  setStatus('Start changed. Click Auto-plan crops to re-plan for it.');
-};
-$('#startMode').addEventListener('change', () => { farm().start.mode = $('#startMode').value; startChanged(); });
-$('#startSeason').addEventListener('change', () => { farm().start.season = $('#startSeason').value; startChanged(); });
-$('#startDay').addEventListener('change', () => { farm().start.day = clampInt($('#startDay').value, 1, D.SEASON_DAYS, 1); startChanged(); });
-$('#startGold').addEventListener('change', () => { farm().start.gold = clampInt($('#startGold').value, 0, 1e9, 0); startChanged(); });
-$('#startGoldFor').addEventListener('change', () => { farm().start.goldFor = $('#startGoldFor').value; startChanged(); });
-$('#autoRampUp').addEventListener('change', () => {
-  farm().auto.rampUp = $('#autoRampUp').checked;
-  changed();
-  setStatus('Funding changed. Click Auto-plan crops to re-plan for it.');
-});
-$('#autoSelfFund').addEventListener('change', () => {
-  farm().auto.selfFund = $('#autoSelfFund').checked;
-  changed();
-  setStatus('Funding changed. Click Auto-plan crops to re-plan for it.');
-});
-$('#autoCarry').addEventListener('change', () => {
-  farm().auto.carry = $('#autoCarry').checked;
-  changed();
-  setStatus('Funding changed. Click Auto-plan crops to re-plan for it.');
-});
-    $('#btnAutoPlan').addEventListener('click', () => {
-  if (planned(farm().sprinklers).length && !confirm('Replace the crops on every sprinkler with a new plan?')) return;
-  const { skipped, short, poor, end } = planFunded();
-  changed();
-  const sps = farm().sprinklers;
-  const list = (pick) => D.SEASONS.map((s) => [s, pick(s)]).filter(([, v]) => v.length).map(([s, v]) => `${cap(s)}: ${v.join(', ')}`).join('; ');
-  const fmt = (xs) => [...new Set(xs.map((x) => `${x.name} (${x.what})`))];
-  const broke = (s) => poor[s].empty || poor[s].changed || poor[s].ramp;
-  const leftOut = list((s) => (broke(s) ? [] : skipped[s]));
-  const under = list((s) => (broke(s) ? [] : fmt(short[s].filter((x) => !x.never))));
-  const gold = list((s) => (broke(s) ? [
-    poor[s].ramp && 'building up gold, so required crops and minimums wait',
-    poor[s].empty && `${poor[s].empty} sprinkler(s) left empty`,
-    poor[s].changed && `${poor[s].changed} changed to other crops`,
-    ...[...new Set(skipped[s].concat(poor[s].missing))].map((n) => `no ${n}`),
-    (() => { const n = fmt(short[s].filter((x) => !x.never)).length; return n && `${n} crop(s) below their minimum`; })(),
-  ].filter(Boolean) : []));
-  const never = list((s) => fmt(short[s].filter((x) => x.never)));
-  const msgs = [];
-  if (leftOut || under) {
-    const counts = new Map();
-    for (const sp of sps) counts.set(sp.tiles, (counts.get(sp.tiles) || 0) + 1);
-    const tiles = [...counts].sort((x, y) => y[1] - x[1])[0][0];
-    const byMins = minsOf(farm().auto).some(Boolean);
-    const need = minSprinklers(byMins ? tiles : 1);
-    const size = byMins ? ` of ${tiles} tiles` : '';
-    msgs.push(`Not enough sprinklers for this in any combination: you need at least ${need == null ? 'more than 4096' : need} sprinklers${size} (you have ${sps.length}).`);
-    if (leftOut) msgs.push(`Left out: ${leftOut}.`);
-    if (under) msgs.push(`Below the minimum (with the safety margin): ${under}.`);
-  }
-  if (gold) msgs.push(`Fitted to your gold: ${gold}.`);
-  const s0 = farm().start.season;
-  if (freshStart() && farm().start.gold > 0 && poor[s0] && poor[s0].empty === sps.length) msgs.push(`Starting gold ${money(farm().start.gold)} can't pay for ${farm().start.goldFor === 'firstDay' ? `the first ${cap(s0)} planting` : `a whole ${cap(s0)}`} on even one sprinkler${farm().start.goldFor === 'firstDay' ? '' : ' (seeds and fertilizer for every replant are bought up front)'}.`);
-  if (farm().auto.selfFund && end < -0.5) {
-    msgs.push(freshStart()
-      ? `Not enough gold to reach the yearly cadence in the first year: short by about ${money(-end)} for the yearly plan's ${cap(farm().start.season)}.`
-      : `Not enough gold: ${cap(planOrder()[3])} can't pay for ${cap(planOrder()[0])} even with ${cap(planOrder()[0])} empty; short by about ${money(-end)}.`);
-  }
-  if (never) msgs.push(`Can't reach with your seed upgrade and fertilizer (no chance of that quality, or no harvest when started that season): ${never}.`);
-  setStatus(msgs.length ? `Plan built. ${msgs.join(' ')}` : `Plan built for ${sps.length} sprinklers`, !!msgs.length);
+    $('#farmGroups').addEventListener('change', (e) => {
+      const t = e.target;
+      const grp = groupOf(t);
+      if (!grp || !t.dataset.groupField) return;
+      const field = t.dataset.groupField;
+      if (field === 'type') grp.type = D.SPRINKLERS.find((x) => x.id === t.value).id;
+      else grp[field] = clampInt(t.value, 1, GRID_MAX, grp[field]);
+      syncGrid(farm());
+      changed();
     });
-    $('#farmSummary').addEventListener('toggle', (e) => {
+    $('#farmGroups').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-group-remove]');
+      const grp = btn && groupOf(btn);
+      if (!grp) return;
+      farm().groups = farm().groups.filter((g) => g !== grp);
+      syncGrid(farm());
+      changed();
+    });
+    $('#btnAddGroup').addEventListener('click', () => {
+      if (farm().groups.length >= GROUP_MAX) return;
+      farm().groups.push(defaultGroup('II'));
+      syncGrid(farm());
+      changed();
+    });
+    $('#autoSfh').addEventListener('change', () => {
+      farm().auto.sfh = $('#autoSfh').checked;
+      syncGrid(farm());
+      changed();
+    });
+    $('#autoFert').addEventListener('change', () => {
+      farm().auto.fertilizer = $('#autoFert').value;
+      if (farm().auto.fertilizer !== 'best') for (const sp of farm().sprinklers) for (const s of D.SEASONS) sp.seasons[s].fertilizer = farm().auto.fertilizer;
+      changed();
+    });
+    const onChange = (sel, fn) => $(sel).addEventListener('change', () => { fn($(sel)); changed(); });
+    onChange('#autoGoal', (el) => { farm().auto.goal = el.value; });
+    onChange('#autoValue', (el) => { farm().auto.valueBy = el.value; });
+    onChange('#autoFillFrom', (el) => { farm().auto.fillFrom = el.value; });
+    onChange('#autoCover', (el) => { farm().auto.coverAll = el.checked; });
+    onChange('#autoRampUp', (el) => { farm().auto.rampUp = el.checked; });
+    onChange('#autoSelfFund', (el) => { farm().auto.selfFund = el.checked; });
+    onChange('#autoCarry', (el) => { farm().auto.carry = el.checked; });
+    onChange('#startMode', (el) => { farm().start.mode = el.value; });
+    onChange('#startSeason', (el) => { farm().start.season = el.value; });
+    onChange('#startDay', (el) => { farm().start.day = clampInt(el.value, 1, D.SEASON_DAYS, 1); });
+    onChange('#startGold', (el) => { farm().start.gold = clampInt(el.value, 0, 1e9, 0); });
+    onChange('#startGoldFor', (el) => { farm().start.goldFor = el.value; });
+    $('#minYieldOpts').addEventListener('change', (e) => {
+      const k = e.target.dataset.min;
+      if (!k) return;
+      farm().auto.min[k] = clampInt(e.target.value, 0, 100000, 0);
+      changed();
+    });
+    $('#farmSummary').addEventListener('toggle', (e) => {
       if (e.target.matches('details.produce')) produceOpen = e.target.open;
       if (e.target.matches('details.stations')) stationsOpen = e.target.open;
     }, true);
@@ -1882,72 +1841,35 @@ $('#autoCarry').addEventListener('change', () => {
       if (e.target.id === 'shopComputer') farm().shop.computer = e.target.checked;
       else if (e.target.id === 'shopFestivals') farm().shop.festivalsClosed = e.target.checked;
       else return;
-      changed();
+      viewChanged();
     });
 
-$('#farmMap').addEventListener('click', (e) => {
-  const tab = e.target.closest('[data-map-view]');
-  if (tab) { farm().view = tab.dataset.mapView; changed(); return; }
-  const mode = e.target.closest('[data-map-mode]');
-  if (mode) { farm().mapMode = mode.dataset.mapMode; changed(); return; }
-  const dayBtn = e.target.closest('[data-map-day]');
-  if (dayBtn) { farm().mapDay = Number(dayBtn.dataset.mapDay); changed(); return; }
-  if (e.target.closest('[data-map-rest]')) { farm().mapRest = !farm().mapRest; changed(); return; }
-  const cell = e.target.closest('[data-goto]');
-  if (!cell) return;
-  $('#farmDetails').open = true;
-  const card = document.getElementById(`sp-${cell.dataset.goto}`);
-  if (card) {
-    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    card.classList.add('flash');
-    setTimeout(() => card.classList.remove('flash'), 1200);
-  }
-    });
-
-    const list = $('#farmList');
-    const spOf = (el) => {
-      const box = el.closest('[data-sp]');
-      return box && state.farm.sprinklers.find((x) => x.id === box.dataset.sp);
-    };
-
-    list.addEventListener('change', (e) => {
-      const t = e.target;
-      const field = t.dataset.spField;
-      const sp = field && spOf(t);
-      if (!sp) return;
-      if (field === 'type') {
-        sp.type = t.value;
-        sp.tiles = D.SPRINKLERS.find((x) => x.id === t.value).tiles;
-      } else if (field === 'tiles') sp.tiles = clampInt(t.value, 1, 80, sp.tiles);
-      else if (field === 'sfh') sp.sfh = t.checked;
-      else if (field === 'span') sp.seasons[t.dataset.season].span = t.checked;
-      else {
-        const cfg = sp.seasons[t.dataset.season];
-        cfg[field] = t.value;
-        if (field === 'cropId') { cfg.fillerId = ''; cfg.span = false; }
+    $('#farmMap').addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-map-view]');
+      if (tab) { farm().view = tab.dataset.mapView; viewChanged(); return; }
+      const mode = e.target.closest('[data-map-mode]');
+      if (mode) { farm().mapMode = mode.dataset.mapMode; viewChanged(); return; }
+      const dayBtn = e.target.closest('[data-map-day]');
+      if (dayBtn) { farm().mapDay = Number(dayBtn.dataset.mapDay); viewChanged(); return; }
+      if (e.target.closest('[data-map-rest]')) { farm().mapRest = !farm().mapRest; viewChanged(); return; }
+      const toggle = e.target.closest('[data-sp-toggle]');
+      if (toggle) {
+        const sp = farm().sprinklers.find((x) => x.id === toggle.dataset.spToggle);
+        if (!sp) return;
+        sp.off = !sp.off;
+        changed();
+        setStatus(`${sp.name} turned ${sp.off ? 'off' : 'on'}`);
+        return;
       }
-      persist();
-      renderFarm();
-    });
-
-    list.addEventListener('click', (e) => {
-      const btn = e.target.closest('button');
-      const sp = btn && spOf(btn);
-      if (!sp) return;
-      if (btn.dataset.spBest) {
-        const best = applyBest(sp, btn.dataset.spBest);
-        setStatus(best ? `${sp.name}: ${best.crop.name}${best.filler ? ` then ${best.filler.crop.name}` : ''}` : 'No crop available at your rank');
-      } else if (btn.dataset.spAction === 'bestAll') {
-        let covered = [];
-        for (const s of planOrder()) {
-          if (covered.includes(s)) continue;
-          const best = applyBest(sp, s);
-          covered = best ? best.r.seasons : [];
-        }
-        setStatus(`${sp.name}: best crops picked`);
-      } else return;
-      persist();
-      renderFarm();
+      const cell = e.target.closest('[data-goto]');
+      if (!cell) return;
+      $('#farmDetails').open = true;
+      const card = document.getElementById(`sp-${cell.dataset.goto}`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        card.classList.add('flash');
+        setTimeout(() => card.classList.remove('flash'), 1200);
+      }
     });
   }
 
@@ -2162,7 +2084,10 @@ $('#farmMap').addEventListener('click', (e) => {
     try { sessionStorage.setItem('coralIslandPlanner.tab', name); } catch (e) { /* ignore */ }
   }
 
+  // Settings, fertilizer costs, loads and imports all change the plan, so the farm is re-planned here.
   function renderData() {
+    replan();
+    persist();
     renderFarm();
     renderCompare();
     renderAssumptions();

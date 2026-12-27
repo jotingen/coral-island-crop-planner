@@ -60,7 +60,7 @@
           </div>
           <details class="help"><summary>How groups work</summary>
             <p class="hint">Each group is a rectangle of one sprinkler type. Sprinklers are named by position: column letter + row number (B3 = 2nd column, 3rd row);
-            with several groups the group number comes first (2-B3). SFH and fertilizer apply to every sprinkler; change single sprinklers in the details below.</p>
+            with several groups the group number comes first (2-B3). SFH and fertilizer apply to every sprinkler. The plan updates by itself whenever you change anything here; to skip a blocked or unused spot, turn that sprinkler off on the farm map.</p>
           </details>
         </section>
         <section class="card">
@@ -99,7 +99,7 @@
           <div class="field-row">
           <label class="check" title="Every crop available at your town rank gets at least one sprinkler each season"><input id="autoCover" type="checkbox" checked> Grow every crop each season</label>
           </div>
-          <button id="btnAutoPlan" type="button" class="primary">Auto-plan crops</button>
+          <div id="autoNotes" class="hint plan-notes" role="status" hidden></div>
         </section>
         <section class="card">
           <h3>Start &amp; gold</h3>
@@ -130,9 +130,9 @@
         <div id="fruitPlan"></div>
       </details>
       <details id="farmDetails" class="guide">
-        <summary>Sprinkler details (edit crops by hand)</summary>
+        <summary>Sprinkler details</summary>
         <p class="hint">Each sprinkler grows one crop per season. With Auto SFH it replants and fertilizes every fresh seed each morning.
-          When a crop's last full cycle ends before day 28, "Last days of season" suggests a faster crop for the rest of the season.
+          When a crop's last full cycle ends before day 28, "Last days of season" shows the faster crop planted for the rest of the season.
           Multi-season crops (e.g. Hot pepper) carry over into the next season.</p>
         <div id="farmList"></div>
       </details>
