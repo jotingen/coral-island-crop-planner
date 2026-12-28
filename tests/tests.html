@@ -97,8 +97,8 @@
       // Expected price from official quality odds.
       check('basic seeds expected price', Math.abs(C.expectedPrice(100, 'basic', 'none') - (95 + 3 * 1.15 + 2 * 1.3)) < 1e-9, `got ${C.expectedPrice(100, 'basic', 'none')}`);
       check('osmium seeds expected price', Math.abs(C.expectedPrice(100, 'osmium', 'none') - (5 * 1.3 + 40 * 1.5 + 55 * 2)) < 1e-9, '');
-      check('gold seeds + fertilizer falls back to seed odds', C.expectedPrice(100, 'gold', 'fert3') === C.expectedPrice(100, 'gold', 'none'), '');
-      check('Fertilizer III beats none', C.expectedPrice(100, 'basic', 'fert3') > C.expectedPrice(100, 'basic', 'none'), '');
+      check('gold seeds + fertilizer falls back to seed odds', C.expectedPrice(100, 'gold', 'fert2') === C.expectedPrice(100, 'gold', 'none'), '');
+      check('Fertilizer II beats none', C.expectedPrice(100, 'basic', 'fert2') > C.expectedPrice(100, 'basic', 'none'), '');
       { const o = C.qualityOdds('bronze', 'fert2', true), b = C.qualityOdds('bronze', 'fert2');
         check('Quality Crop skill moves 10% of each tier up one', Math.abs(o.reduce((x, y) => x + y, 0) - 100) < 1e-9 && Math.abs(o[0] - b[0] * 0.9) < 1e-9 && Math.abs(o[4] - (b[4] + b[3] * 0.1)) < 1e-9, o.join());
         check('Quality Crop skill raises price', C.expectedPrice(100, 'bronze', 'fert2', true) > C.expectedPrice(100, 'bronze', 'fert2'), ''); }

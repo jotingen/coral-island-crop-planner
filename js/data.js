@@ -22,9 +22,9 @@
   // upgrade and quality fertilizer (official wiki "Produce Quality"). The wiki has no
   // fertilizer odds for gold/osmium seeds, so those fall back to the seed-only odds.
   const QUALITY_ODDS = {
-    basic: { none: [95, 3, 2, 0, 0], fert1: [52.5, 25.5, 14.5, 7.5, 0], fert2: [17.5, 37.5, 28, 17, 0], fert3: [6, 18.5, 34, 26.5, 15] },
-    bronze: { none: [41.5, 35.5, 23, 0, 0], fert1: [13, 38.5, 30, 18.5, 0], fert2: [7, 20.5, 34.5, 23.5, 14.5], fert3: [3, 9.5, 35.5, 32.5, 19.5] },
-    silver: { none: [10.5, 30.5, 35.5, 23.5, 0], fert1: [6, 16.5, 36, 25.5, 16], fert2: [2.5, 9.5, 35, 33, 20], fert3: [2.5, 6.5, 27, 38, 26] },
+    basic: { none: [95, 3, 2, 0, 0], fert1: [52.5, 25.5, 14.5, 7.5, 0], fert2: [17.5, 37.5, 28, 17, 0] },
+    bronze: { none: [41.5, 35.5, 23, 0, 0], fert1: [13, 38.5, 30, 18.5, 0], fert2: [7, 20.5, 34.5, 23.5, 14.5] },
+    silver: { none: [10.5, 30.5, 35.5, 23.5, 0], fert1: [6, 16.5, 36, 25.5, 16], fert2: [2.5, 9.5, 35, 33, 20] },
     gold: { none: [0, 10, 20, 55, 15] },
     osmium: { none: [0, 0, 5, 40, 55] },
   };
@@ -37,13 +37,13 @@
     { id: 'osmium', name: 'Osmium seeds' },
   ];
 
-  // cost: default per-tile cost (the item's sell value; edit to match what you pay or craft for).
+  // Shop prices are listed by both the Coral Island Wiki and Fandom.
+  // Fertilizer III is left out: Sam doesn't sell it, so it can't be budgeted as a purchase.
   // Flash (speed) fertilizer is left out: its speed-up is a random chance with no published odds.
   const FERTILIZERS = [
     { id: 'none', name: 'None', kind: 'none', cost: 0 },
-    { id: 'fert1', name: 'Fertilizer I', kind: 'quality', cost: 7 },
-    { id: 'fert2', name: 'Fertilizer II', kind: 'quality', cost: 22 },
-    { id: 'fert3', name: 'Fertilizer III', kind: 'quality', cost: 157 },
+    { id: 'fert1', name: 'Fertilizer I', kind: 'quality', cost: 40, shopRank: 'F' },
+    { id: 'fert2', name: 'Fertilizer II', kind: 'quality', cost: 70, shopRank: 'C' },
   ];
 
   // [name, type, town rank, growth days, regrow days (0 = single harvest), seed price, base sell price, seasons]
@@ -134,6 +134,22 @@
     id: slug(name), name, type: 'Fruit', rank, seed, sell, seasons: seasons.split(','), seedling: true,
     growth: 10, regrow: 4, yield: 2, plotTiles: 4,
   }));
+
+  // Sam's published stock sequence (https://coralisland.wiki/wiki/Sam%27s_General_Store).
+  const SHOP_ORDER = [
+    'fert:fert1', 'fert:fert2',
+    ...[
+      'potato strawberry radish carrot cauliflower turnip peas sugarcane cucumber chard lettuce peony poppy daisy soybean snowdrop',
+      'blueberry hot-pepper corn melon tomato red-cabbage wheat bell-pepper pineapple okra blackberry coffee-bean starfruit gardenia sunflower rose lily iris',
+      'garlic rice barley basil amaranth artichoke beet grape cactus-flower bok-choy cranberry eggplant pumpkin taro-root sweet-potato fairy-rose orchid watermelon blue-dahlia',
+      'cotton tea-leaf',
+    ].join(' ').split(' ').map((id) => `seed:${id}`),
+    ...'banana plum rambutan dragonfruit jackfruit papaya lemon pear cocoa-bean snake-fruit avocado lychee'
+      .split(' ').map((id) => `seedling:${id}`),
+  ];
+  // These seeds can grow in another season, but Sam sells them only in the listed season.
+  const SHOP_SEED_SEASON = { 'hot-pepper': 'summer', lily: 'summer', cotton: 'winter' };
+
   // Everything the Processing tab lists: seed crops and seedling fruits.
   const PROCESS_ITEMS = CROPS.concat(SEEDLING_FRUITS).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -183,7 +199,7 @@
   const DATA = {
     SEASONS, SEASON_DAYS, RANKS, QUALITY_TIERS, QUALITY_ODDS, SEED_UPGRADES, FERTILIZERS, CROPS, SPRINKLERS, PROCESSING,
     CROPS_BY_ID: Object.fromEntries(CROPS.map((c) => [c.id, c])),
-    SEEDLING_FRUITS, PROCESS_ITEMS,
+    SEEDLING_FRUITS, PROCESS_ITEMS, SHOP_ORDER, SHOP_SEED_SEASON,
     PROCESS_ITEMS_BY_ID: Object.fromEntries(PROCESS_ITEMS.map((c) => [c.id, c])),
   };
 
