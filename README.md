@@ -6,6 +6,8 @@ A browser-only planner for Coral Island crops and fertilizer. No server, install
 
 Open `index.html` in your browser by double-clicking it.
 
+On a phone, **Saved farms**, **Game settings** and **Farm setup** start collapsed so the plan is easier to reach. Use **Jump to a part of the plan** in My farm, and swipe wide tables and farm maps sideways. In Field layout, turn on **Draw on map** before dragging a selection; turn it off to scroll the page over the map again.
+
 The tabs follow the order you set up and run a farm: **Field layout** (fit sprinklers into your field), then **My farm** (plan the crops, buy the seeds, plant, harvest and process), then the look-up tabs **Compare crops**, **Processing** and **Fertilizer & data**. Crop names in Compare crops and in the farm's expected-produce table are links: click one to open the Processing tab showing just that item.
 
 - **My farm**: describe your sprinklers as one or more **groups**. Each group is a rectangle (columns × rows) of one sprinkler type, for example a 3×3 of Sprinkler III plus a 4×2 of Sprinkler II. Sprinklers I/II/III water 8/24/80 tiles; Lumina sprinklers are the same.

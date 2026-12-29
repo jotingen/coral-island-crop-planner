@@ -919,7 +919,41 @@
       $('#btnLayApply').click();
       const layFarm = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm;
       check('field layout copies its groups to My farm', layGroups > 0 && layFarm.groups.length === layGroups && layFarm.sprinklers.length === layCount, `${layGroups} ${layFarm.groups.length} ${layFarm.sprinklers.length} ${layCount}`);
+      frame.style.width = '320px';
+      const narrow = w.matchMedia('(max-width: 760px)');
+      await waitFor(() => narrow.matches && !$('#farmSetup').open);
+      const fitsPhone = () => doc.documentElement.scrollWidth <= doc.documentElement.clientWidth;
+      check('mobile settings collapse, leaving all main tabs visible',
+        narrow.matches && [...doc.querySelectorAll('.responsive-details')].every((d) => !d.open)
+        && [...doc.querySelectorAll('.tabs button')].every((b) => b.getBoundingClientRect().right <= doc.documentElement.clientWidth), '');
+      check('field map lets touch scroll until drawing is enabled', w.getComputedStyle(farmMap).touchAction === 'auto', '');
+      point('pointerdown', 66, 44);
+      check('mobile map ignores a drag before drawing is enabled', fieldBox.getAttribute('visibility') === 'hidden', '');
+      $('#layDraw').click();
+      point('pointerdown', 66, 44);
+      check('mobile drawing mode enables the drag preview', w.getComputedStyle(farmMap).touchAction === 'none'
+        && fieldBox.getAttribute('visibility') !== 'hidden', '');
+      point('lostpointercapture', 66, 44);
+      $('#layDraw').click();
+      check('field layout fits the mobile viewport', fitsPhone(), doc.documentElement.scrollWidth);
+
       doc.querySelector('button[data-tab="farm"]').click();
+      const jumpSelect = $('#farmJumpSelect');
+      jumpSelect.value = 'farmDetails'; fire(jumpSelect, 'change');
+      check('mobile jump opens sprinkler details without widening the page',
+        $('#farmDetails').open && jumpSelect.value === '' && fitsPhone(), doc.documentElement.scrollWidth);
+      jumpSelect.value = 'top'; fire(jumpSelect, 'change');
+      check('mobile Settings jump expands farm setup', $('#farmSetup').open && fitsPhone(), doc.documentElement.scrollWidth);
+      for (const tab of ['compare', 'process', 'assumptions']) {
+        $(`button[data-tab="${tab}"]`).click();
+        check(`${tab} fits the mobile viewport`, fitsPhone(), doc.documentElement.scrollWidth);
+      }
+      $('button[data-tab="farm"]').click();
+      frame.style.width = '1200px';
+      await waitFor(() => !narrow.matches && $('.game-settings').open);
+      check('wide screens show the setup controls and button navigation', !narrow.matches
+        && [...doc.querySelectorAll('.responsive-details')].every((d) => d.open)
+        && w.getComputedStyle(jumpSelect).display === 'none', '');
       check('no page errors', errors.length === 0, errors.join('; '));
 
       // Save versions: older saves are upgraded (originals backed up), newer ones are left alone.

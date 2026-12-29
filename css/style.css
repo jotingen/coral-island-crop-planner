@@ -291,10 +291,12 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .field-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-bottom: 10px; }
 .field-row:last-child { margin-bottom: 0; }
 
-.panel.settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; }
-.panel.settings .checks { margin-left: auto; }
+.settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; }
+.settings .checks { margin-left: auto; }
 .panel-title, .card h3 { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--sea); }
-.panel.settings .panel-title { align-self: center; margin-right: 4px; }
+.settings .panel-title { align-self: center; margin-right: 4px; }
+.save-tools { margin-left: auto; }
+.responsive-details > summary, .setup-notes, .mobile-only, #farmJumpSelect { display: none; }
 
 .tabs { flex-wrap: wrap; }
 .tabs button { padding: 7px 14px; }
@@ -340,45 +342,76 @@ details.guide > summary:hover { background: #e3f3ee; }
   body { font-size: 15px; }
   .topbar { padding: 10px 12px; gap: 8px; }
   .topbar h1 { font-size: 18px; flex-basis: 100%; }
+  .save-tools { flex: 1; min-width: 0; margin-left: 0; }
+  .save-tools[open] { flex-basis: 100%; }
   .savebar { margin-left: 0; width: 100%; gap: 6px; }
   .btn-group { flex: 1 1 100%; }
   .btn-group #farmName, .btn-group #savedFarms { flex: 1; width: auto; max-width: none; min-width: 0; }
-  .btn-group .field-inline { flex: 1; display: flex; }
+  .btn-group .field-inline { flex: 1; display: flex; min-width: 0; }
   .btn-group > button, .btn-group > .button { flex: 0 0 auto; }
   .btn-group:last-child > * { flex: 1; text-align: center; }
+  .topbar button, .topbar .button, .btn-group input, .btn-group select { min-height: 44px; }
+  .topbar .button { display: grid; place-items: center; }
   .panel { margin: 8px 8px; padding: 10px; border-radius: 8px; }
-  .tabs { margin: 0 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .tabs::-webkit-scrollbar { display: none; }
-  .tabs button { flex: 0 0 auto; }
-  .panel.settings { gap: 8px 10px; }
-  .panel.settings .panel-title { flex-basis: 100%; }
-  .panel.settings .checks { margin-left: 0; }
-  .farm-cards { grid-template-columns: 1fr; gap: 10px; }
+  .tabs { margin: 0 8px 4px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .tabs button { grid-column: span 2; padding: 5px 4px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+  .tabs button:nth-last-child(-n + 2) { grid-column: span 3; }
+  .tabs button.active { border-color: var(--sea); }
+  .tabs + main .panel { border-top-left-radius: 8px; }
+  .responsive-details > summary {
+    display: list-item; min-height: 44px; padding: 10px 8px; border: 1px solid var(--line);
+    border-radius: 8px; background: var(--bg); font-weight: 600; cursor: pointer;
+  }
+  .save-tools > summary { background: rgba(0,0,0,.18); border-color: transparent; }
+  .responsive-details[open] > summary { margin-bottom: 8px; }
+  .game-settings { padding: 0; }
+  .game-settings[open] { padding-bottom: 10px; }
+  .settings { gap: 8px 10px; padding: 0 10px; }
+  .settings .panel-title { display: none; }
+  .settings .checks { margin-left: 0; }
+  .farm-cards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #farmSetup:has(#autoNotes:not([hidden])) .setup-notes { display: inline; margin-left: 4px; font-size: 13px; color: var(--muted); }
   .card { padding: 10px; }
-  label.field { flex: 1 1 140px; }
-  label.field > select, label.field > input { width: 100%; }
+  label.field { flex: 1 1 130px; min-width: 0; }
+  label.field > select, label.field > input,
+  .card label.field > input[type="number"], .card label.field > #startGold { width: 100%; }
   #startWhen label.field { flex: 1 1 100px; }
   .mins label.field { flex: 1 1 60px; }
-  input, select, button, .button { min-height: 36px; }
-  label.check { min-height: 36px; }
-  input[type="checkbox"] { width: 18px; height: 18px; }
+  input:not([type="checkbox"]), select, button, .button, label.field > select, label.field > input,
+  label.check, details.guide > summary { min-height: 44px; }
+  input, select, label.field > select, label.field > input { font-size: 16px; }
+  input[type="checkbox"] { flex: none; width: 18px; height: 18px; }
+  label.check { border-radius: 12px; }
+  details.guide > summary { padding-block: 10px; }
   .group-row.controls { display: grid; grid-template-columns: auto 1fr auto; }
   .group-row .group-size { grid-column: 2; }
-  .group-row select { grid-column: 1 / 3; max-width: none; }
+  .group-row select { grid-column: 1 / -1; max-width: 100%; }
   .group-row [data-group-remove] { grid-row: 1; grid-column: 3; }
   .group-row .skill-note { grid-column: 1 / -1; }
   /* Wide tables scroll sideways with their first column pinned */
-  table.data { display: block; overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
-  table.data.narrow { width: auto; }
-  table.data th:first-child, table.data td:first-child { position: sticky; left: 0; z-index: 1; background: #fff; }
-  table.data thead th:first-child { background: #eef7f5; z-index: 2; }
+  table.data:not(.table-wrap > table) { display: block; overflow-x: auto; max-width: 100%; }
+  table.data:not(.shop-table) tr > :first-child { position: sticky; left: 0; z-index: 1; background: #fff; }
+  table.data:not(.shop-table) thead tr > :first-child { background: #eef7f5; z-index: 2; }
+  #compareTable td:first-child, #procTable td:first-child { white-space: normal; min-width: 7em; }
   .farm-costs th:first-child { white-space: normal; min-width: 120px; max-width: 150px; }
-  .shop .guide-grid, .guide-grid { grid-template-columns: 1fr; }
+  .shop .guide-grid, .guide-grid { grid-template-columns: minmax(0, 1fr); }
   .map-bar { gap: 4px; }
   .map-bar .hint { flex-basis: 100%; margin-left: 0; }
-  .check-pop { max-width: calc(100vw - 32px); }
+  #tab-process .controls > *, #tab-compare .controls > *, #fruitPlan .controls > label { min-width: 0; max-width: 100%; }
+  #tab-process .controls > label:first-child { flex-basis: 100%; }
+  #tab-process #procFind { width: 100%; }
+  .check-filter { margin-right: 0; }
+  .check-filter:has(details[open]) { flex-basis: 100%; }
+  .check-filter summary { min-height: 44px; padding: 10px 8px; }
+  .check-pop { position: static; min-width: 0; }
+  .check-pop label { display: flex; align-items: center; gap: 6px; min-height: 36px; white-space: normal; }
+  .mobile-only { display: revert; }
+  #layDraw { margin-bottom: 6px; }
+  #layDraw[aria-pressed="true"] { background: var(--sea); }
+  .lay-farm-map { touch-action: auto; cursor: auto; }
+  #layDraw[aria-pressed="true"] + .lay-farm-map { touch-action: none; cursor: crosshair; }
+  #layFarmStatus { flex-basis: 100%; }
 }
-@media (max-width: 760px) { .group-row select { grid-column: 1 / -1; } label.check { padding: 3px 10px 3px 8px; } }
 .farm-map { grid-template-columns: 22px repeat(var(--cols), minmax(170px, 250px)); }
 @media (max-width: 760px) {
   .farm-map { grid-template-columns: 16px repeat(var(--cols), minmax(132px, 180px)); gap: 5px; }
@@ -463,14 +496,16 @@ html[data-theme="dark"] .check-pop { box-shadow: 0 4px 12px rgba(0,0,0,.6); }
 .farm-jump button { color: var(--sea); font-weight: 600; }
 .farm-jump [data-jump="top"] { margin-left: auto; color: var(--muted); font-weight: 400; }
 @media (max-width: 760px) {
-  .farm-jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .farm-jump button { flex: 0 0 auto; }
+  .farm-jump { margin: 8px -10px 4px; padding: 4px 10px; }
+  .farm-jump button { display: none; }
+  #farmJumpSelect { display: block; width: 100%; }
 }
 a.proc-link { color: inherit; text-decoration: underline dotted var(--sea); text-underline-offset: 2px; }
 a.proc-link:hover { color: var(--accent-dark); text-decoration-style: solid; }
 td.best-use { white-space: normal; min-width: 220px; font-size: 13px; }
 #procFind { width: 190px; }
 #tab-farm > [id] { scroll-margin-top: 52px; }
+@media (max-width: 760px) { #tab-farm > [id] { scroll-margin-top: 58px; } }
 html[data-theme="dark"] .shop-controls .seg button.active { background: #2a8a73; color: #fff; }
 html[data-theme="dark"] .farm-jump button { color: #8fdcc4; }
 html[data-theme="dark"] .farm-jump [data-jump="top"] { color: var(--muted); }

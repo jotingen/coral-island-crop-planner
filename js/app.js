@@ -21,6 +21,7 @@
   const KEY_SAVES = `${KEY_PREFIX}.saves`;
 
   const $ = (sel) => document.querySelector(sel);
+  const narrowScreen = window.matchMedia('(max-width: 760px)');
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const money = (n) => Math.round(n).toLocaleString();
@@ -2726,15 +2727,40 @@
       farm().auto.min[k] = clampInt(e.target.value, 0, 100000, 0);
       changed();
     });
-    $('#farmJump').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-jump]');
-      if (!b) return;
-      if (b.dataset.jump === 'top') { $('#tab-farm').scrollIntoView({ block: 'start' }); return; }
-      const box = document.getElementById(b.dataset.jump);
+    const jump = $('#farmJump');
+    const jumpSelect = $('#farmJumpSelect');
+    function jumpTo(section, focus = false) {
+      if (section === 'top') {
+        const setup = $('#farmSetup');
+        setup.open = true;
+        if (focus) setup.querySelector('summary').focus({ preventScroll: true });
+        $('#tab-farm').scrollIntoView({ block: 'start' });
+        return;
+      }
+      const box = document.getElementById(section);
       // Open the section (or its first collapsed part) so the jump lands on something to read.
       const d = box.matches('details') ? box : box.querySelector('details');
       if (d && !d.open) d.open = true;
+      if (focus) {
+        const summary = d?.querySelector('summary');
+        if (summary) summary.focus({ preventScroll: true });
+        else {
+          box.tabIndex = -1;
+          box.focus({ preventScroll: true });
+        }
+      }
       box.scrollIntoView({ block: 'start' });
+    }
+    jump.querySelectorAll('[data-jump]').forEach((b) => {
+      jumpSelect.add(new Option(b.textContent, b.dataset.jump));
+    });
+    jump.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-jump]');
+      if (b) jumpTo(b.dataset.jump);
+    });
+    jumpSelect.addEventListener('change', () => {
+      if (jumpSelect.value) jumpTo(jumpSelect.value, true);
+      jumpSelect.selectedIndex = 0;
     });
     $('#farmProduce').addEventListener('toggle', (e) => {
       if (e.target.matches('details.produce')) produceOpen = e.target.open;
@@ -3211,6 +3237,7 @@
   function bindLayout() {
     const ids = ['layW', 'layH', 'layScare', 'layMin', 'layMaxGroups'];
     const map = $('#layFarmMap');
+    const drawButton = $('#layDraw');
     const selection = $('#layFarmSelection');
     const status = $('#layFarmStatus');
     const clear = $('#layFarmClear');
@@ -3237,7 +3264,7 @@
       $('#layFarmBands').innerHTML = farmBands().map(({ x, y, w, h }) =>
         `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('');
       $('#layFarmMarks').innerHTML = rects(farmMarks(FARM_WATER), 'lay-farm-water') + rects(farmMarks(FARM_GATES), 'lay-farm-gate');
-      $('#layFarmHelp').textContent = `Drag across the ${W}\u00d759 farm tile map to add boxes, or Shift-drag to cut tiles out. Only farm tiles inside each box count. To preview a rectangle instead, enter Width and Height below. Blue edges are water; brown edges are entrances.`;
+      $('#layFarmInstructions').textContent = `Drag across the ${W}\u00d759 farm tile map to add boxes, or Shift-drag to cut tiles out. Only farm tiles inside each box count. To preview a rectangle instead, enter Width and Height below. Blue edges are water; brown edges are entrances.`;
       sizeSelect.value = String(farmSize);
     }
 
@@ -3337,8 +3364,13 @@
       };
     }
 
+    drawButton.addEventListener('click', () => {
+      const drawing = drawButton.getAttribute('aria-pressed') === 'true';
+      drawButton.setAttribute('aria-pressed', String(!drawing));
+    });
     map.addEventListener('pointerdown', (e) => {
       if (drag || e.button !== 0) return;
+      if (narrowScreen.matches && drawButton.getAttribute('aria-pressed') !== 'true') return;
       drag = { id: e.pointerId, start: mapTile(e), cut: e.shiftKey };
       map.setPointerCapture(e.pointerId);
       showArea(draggedArea(e), drag.cut);
@@ -3437,6 +3469,13 @@
     const b = e.target.closest('button[data-tab]');
     if (b) showTab(b.dataset.tab);
   });
+
+  const responsiveDetails = document.querySelectorAll('.responsive-details');
+  function syncResponsiveDetails() {
+    responsiveDetails.forEach((d) => { d.open = !narrowScreen.matches; });
+  }
+  narrowScreen.addEventListener('change', syncResponsiveDetails);
+  syncResponsiveDetails();
 
   bindSettings();
   bindFarm();
