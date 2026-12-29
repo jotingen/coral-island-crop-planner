@@ -457,3 +457,20 @@ html[data-theme="dark"] .seg, html[data-theme="dark"] .seg button + button { bor
 html[data-theme="dark"] .map-days { background: #15282a; border-color: #2b4446; }
 html[data-theme="dark"] .check-pop { box-shadow: 0 4px 12px rgba(0,0,0,.6); }
 .theme-toggle { white-space: nowrap; }
+/* Shopping view toggle, jump bar and links to the Processing tab */
+.shop-controls .seg button.active { background: #1f6f5c; color: #fff; }
+.farm-jump { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 12px -14px 4px; padding: 6px 14px; background: var(--panel); border-bottom: 1px solid var(--line); box-shadow: 0 2px 4px rgba(0,0,0,.05); }
+.farm-jump button { color: var(--sea); font-weight: 600; }
+.farm-jump [data-jump="top"] { margin-left: auto; color: var(--muted); font-weight: 400; }
+@media (max-width: 760px) {
+  .farm-jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .farm-jump button { flex: 0 0 auto; }
+}
+a.proc-link { color: inherit; text-decoration: underline dotted var(--sea); text-underline-offset: 2px; }
+a.proc-link:hover { color: var(--accent-dark); text-decoration-style: solid; }
+td.best-use { white-space: normal; min-width: 220px; font-size: 13px; }
+#procFind { width: 190px; }
+#tab-farm > [id] { scroll-margin-top: 52px; }
+html[data-theme="dark"] .shop-controls .seg button.active { background: #2a8a73; color: #fff; }
+html[data-theme="dark"] .farm-jump button { color: #8fdcc4; }
+html[data-theme="dark"] .farm-jump [data-jump="top"] { color: var(--muted); }

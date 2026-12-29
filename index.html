@@ -53,11 +53,11 @@
   </section>
 
   <nav class="tabs" role="tablist">
-    <button type="button" role="tab" data-tab="farm">My farm</button>
-    <button type="button" role="tab" data-tab="compare">Compare crops</button>
-    <button type="button" role="tab" data-tab="assumptions">Fertilizer &amp; data</button>
-    <button type="button" role="tab" data-tab="process">Processing</button>
-    <button type="button" role="tab" data-tab="layout">Field layout</button>
+    <button type="button" role="tab" data-tab="layout" title="Step 1: fit sprinklers into your field">Field layout</button>
+    <button type="button" role="tab" data-tab="farm" title="Step 2: plan crops, buy seeds, plant and harvest">My farm</button>
+    <button type="button" role="tab" data-tab="compare" title="Look up: crops and fruit trees side by side">Compare crops</button>
+    <button type="button" role="tab" data-tab="process" title="Look up: what to make from each harvest">Processing</button>
+    <button type="button" role="tab" data-tab="assumptions" title="Look up: fertilizer, quality odds and data sources">Fertilizer &amp; data</button>
   </nav>
 
   <main>
@@ -140,10 +140,21 @@
           </div>
         </section>
       </div>
+      <nav id="farmJump" class="farm-jump" aria-label="Jump to a part of the farm plan">
+        <button type="button" class="ghost small" data-jump="farmSummary">Gold &amp; profit</button>
+        <button type="button" class="ghost small" data-jump="farmMap">Farm map</button>
+        <button type="button" class="ghost small" data-jump="farmShop">Shopping plan</button>
+        <button type="button" class="ghost small" data-jump="farmGuide">Season guide</button>
+        <button type="button" class="ghost small" data-jump="farmProduce">Harvest &amp; processing</button>
+        <button type="button" class="ghost small" data-jump="fruitDetails">Seedling plots</button>
+        <button type="button" class="ghost small" data-jump="farmDetails">Sprinkler details</button>
+        <button type="button" class="ghost small" data-jump="top" title="Back to the settings">&uarr; Settings</button>
+      </nav>
       <div id="farmSummary"></div>
       <div id="farmMap"></div>
-      <div id="farmGuide"></div>
       <div id="farmShop"></div>
+      <div id="farmGuide"></div>
+      <div id="farmProduce"></div>
       <details id="fruitDetails" class="guide">
         <summary>Seedling plots<span id="fruitSummary"></span></summary>
         <div id="fruitPlan"></div>
@@ -187,14 +198,14 @@
       </div>
       <p class="hint">Revenue uses the expected sale price for your seed upgrade and fertilizer quality odds. Multi-season crops (e.g. Hot pepper) keep producing into the next season. Seedling fruits take a 2×2 plot per plant and give 2 fruits per harvest; their money columns are per tile so they compare with the other crops.</p>
       <h3>Fruit trees</h3>
-      <p class="hint">Fruit trees are permanent, so they're compared per year. Each takes a 5?5 area, needs no watering or fertilizer, matures 28 days after planting (plant by day 1 of the season before its own to get its first season in full), then gives 3 fruits on days 5, 9, 13, 17, 21 and 25 of its season, every year. Quality uses the Sapling upgrade setting. Trees in the selected season are highlighted.</p>
+      <p class="hint">Fruit trees are permanent, so they're compared per year. Each takes a 5×5 area, needs no watering or fertilizer, matures 28 days after planting (plant by day 1 of the season before its own to get its first season in full), then gives 3 fruits on days 5, 9, 13, 17, 21 and 25 of its season, every year. Quality uses the Sapling upgrade setting. Trees in the selected season are highlighted.</p>
       <div class="table-wrap">
         <table id="treeTable" class="data">
           <thead><tr>
-            <th>Tree</th><th>Season</th><th>Rank</th><th>Sapling</th><th title="Harvests ? fruits per harvest">Fruits/year</th>
+            <th>Tree</th><th>Season</th><th>Rank</th><th>Sapling</th><th title="Harvests × fruits per harvest">Fruits/year</th>
             <th title="Expected raw sales per tree per year">Sales/year</th>
             <th title="If every fruit is processed into its most valuable product (keeping its quality), before machine costs">Processed/year</th>
-            <th title="Sapling price ? raw sales per year">Payback (years)</th><th title="Raw sales per year ? the 25 tiles of its 5?5 area">Sales/tile/year</th>
+            <th title="Sapling price ÷ raw sales per year">Payback (years)</th><th title="Raw sales per year ÷ the 25 tiles of its 5×5 area">Sales/tile/year</th>
           </tr></thead>
           <tbody></tbody>
         </table>
@@ -221,11 +232,12 @@
 
       <h2>About the data</h2>
       <p class="hint">Crop data is for Coral Island 1.4. It was cross-checked against the official Coral Island Wiki, the Fandom wiki, Bloxodes and gemelog, and the 1.1–1.4 patch notes list no crop stat changes.
-        Fruit plants, fruit trees and ocean crops aren't included yet. Seasons are 28 days; a crop must be ready by day 28 of its last season.</p>
+        Seedling fruits and fruit trees are compared on Compare crops; they, ocean crops, forageables, ocean finds and animal products are all on Processing. Seasons are 28 days; a crop must be ready by day 28 of its last season.</p>
     </section>
     <section id="tab-process" class="tab panel">
       <h2>Processing values</h2>
       <div class="controls">
+        <label title="Show items whose name or products contain this text, ignoring the filters. Crop names on the other tabs link here">Find <input id="procFind" type="search" placeholder="e.g. Tomato or wine" autocomplete="off"></label>
         <label>Quality <select id="procQuality"></select></label>
         <label>Sort by <select id="procSort"></select></label>
         <label class="check" title="Show only the processing path whose final product sells for the most, for each crop and quality"><input id="procBestOnly" type="checkbox"> Most valuable path only</label>
@@ -238,6 +250,7 @@
         <div id="procOceanFilter" class="check-filter"></div>
         <div id="procAnimalFilter" class="check-filter"></div>
       </div>
+      <p id="procFindNote" class="hint" hidden></p>
       <p class="hint">Each row is one way to process a crop. Gain compares each step with what went into it; the total compares the last product with selling the crop. Seedling fruits (fruit plants such as Banana or Lemon) are listed too, marked <em>seedling</em>, along with fruit-tree fruits, underwater crops, forageables, ocean finds and animal products, each with its own filter. Their product prices come from the wiki's machine tables.
         Products keep the crop's quality. Prices follow the wiki's artisan rules (Mason jar 1.5&times; + 15, Keg juice 2.2&times;, Aging barrel wine/mead 4.5&times;, kimchi 5&times;, Bee house honey 3&times;), rounded to 5.
         Fixed-price products (flour, beer, tofu, &hellip;) are scaled by the quality multiplier, which is an estimate. A Bee house turns one flower into one honey (up to 3 queued), and honey ages into mead.</p>

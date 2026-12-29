@@ -201,7 +201,7 @@
       const cropsIn = (season) => [...doc.querySelectorAll('#farmList .sprinkler')].map((b) => cropAt(b, season));
       // Every crop planted in a season, sequential crops included.
       const grownIn = (season) => [...doc.querySelectorAll(`#farmList tr[data-season="${season}"]`)].flatMap((tr) => (tr.dataset.starters || '').split(' ').filter(Boolean).concat(tr.dataset.crop || []));
-      const guideCard = (season) => [...doc.querySelectorAll('.guide-season')].find((c) => c.querySelector('h4').textContent === season).textContent;
+      const guideCard = (season) => [...doc.querySelectorAll('#farmGuide .guide-season')].find((c) => c.querySelector('h4').textContent === season).textContent;
       autoBuild(4, 2, true);
       const spring = cropsIn('spring');
       check('auto-plan fills 4x2 grid', spring.length === 8 && doc.querySelectorAll('#farmMap .m-cell').length === 8, `${spring.length}`);
@@ -284,6 +284,18 @@
       check('shop: day 1 buys first planting, bulk column is the whole season', sr[0].day === 'Day 1 Mon' && sr[0].items['Cauliflower seeds'][0] === `80 (${minM && minM[1]})` && sr[0].items['Cauliflower seeds'][1] === '160 (11,200)' && sr[0].items['Potato seeds'][0] === '' && sr[0].items['Potato seeds'][1] === '80 (2,000)' && sr[0].today === (minM && minM[1]) && sr[0].bulk === '13,200', JSON.stringify(sr[0]));
       check('shop: bulk-only items follow stock order rather than cost or purchase day', Object.keys(sr[0].items).join(',') === 'Potato seeds,Cauliflower seeds', Object.keys(sr[0].items).join(','));
       check('shop: bulk column counts down and includes the day', sr.every((r, i) => i === 0 || num(r.bulk) === num(sr[i - 1].bulk) - num(sr[i - 1].today)) && sr[sr.length - 1].bulk === sr[sr.length - 1].today && sr[sr.length - 1].items['Potato seeds'] && sr[1].day.startsWith(`Day ${minM && minM[2]} `), JSON.stringify(sr));
+      { doc.querySelector('#farmShop [data-shop-view="trips"]').click();
+        const card = [...doc.querySelectorAll('#farmShop .guide-season')].find((c) => c.querySelector('h4').textContent === 'Spring');
+        const trs = [...card.querySelectorAll('tbody tr')];
+        const day1 = trs.slice(0, trs.findIndex((tr) => tr.classList.contains('day-total'))).map((tr) => tr.cells[tr.cells.length - 2].firstChild.textContent.trim());
+        check('shop: each-trip view lists only what that trip buys', card.querySelectorAll('thead th').length === 3 && day1.join() === 'Cauliflower seeds'
+          && doc.querySelector('#farmShop [data-shop-view="trips"]').classList.contains('active'), `${card.querySelectorAll('thead th').length} ${day1.join()}`);
+        doc.querySelector('#farmShop [data-shop-view="bulk"]').click();
+        check('shop: back to trip + bulk columns', shopRows('Spring')[0].items['Potato seeds'][1] === '80 (2,000)', ''); }
+      { const d = doc.querySelector('#farmShop details');
+        d.open = false;
+        doc.querySelector('#farmJump [data-jump="farmShop"]').click();
+        check('jump bar opens the section it jumps to', doc.querySelector('#farmShop details').open, ''); }
       const set = (id, value) => { const el = $(id); el.value = value; fire(el, 'change'); };
       const itemAmounts = (s) => (s.match(/[\d,]+/g) || []).map(num);
       set('#startMode', 'fresh');
@@ -446,8 +458,8 @@
       $('#autoValue').value = 'raw'; fire($('#autoValue'), 'change');
 
       // Focus and Minimum yields. Produce table cell: "items · basic · bronze · silver · gold · osmium".
-      const produceOf = () => Object.fromEntries([...doc.querySelectorAll('#farmSummary details.produce tbody tr')].map((tr) => [tr.querySelector('th').textContent,
-        [...tr.querySelectorAll('td')].map((td) => ({ v: td.textContent.split('·').map((x) => parseFloat(x.replace(/,/g, '')) || 0), low: td.classList.contains('neg') }))]));
+      const produceOf = () => Object.fromEntries([...doc.querySelectorAll('#farmProduce details.produce tbody tr')].map((tr) => [tr.querySelector('th').textContent,
+        [...tr.querySelectorAll('td:not(.best-use)')].map((td) => ({ v: td.textContent.split('·').map((x) => parseFloat(x.replace(/,/g, '')) || 0), low: td.classList.contains('neg') }))]));
       const setMode = (m) => { $('#autoGoal').value = m; fire($('#autoGoal'), 'change'); };
       const setMin = (k, v) => { const el = doc.querySelector(`#minYieldOpts [data-min="${k}"]`); el.value = v; fire(el, 'change'); };
       setGrp(0, 'cols', 4); setGrp(0, 'rows', 4);
@@ -583,9 +595,9 @@
       $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
 
       check('sales row is raw only', !/processed/.test(doc.querySelector('#farmSummary tr.sales')?.textContent || ''), doc.querySelector('#farmSummary tr.sales')?.textContent);
-      const stations = () => [...doc.querySelectorAll('#farmSummary details.stations tbody th')].map((th) => th.textContent);
+      const stations = () => [...doc.querySelectorAll('#farmProduce details.stations tbody th')].map((th) => th.textContent);
       check('stations table lists machines', stations().length > 0 && stations().every((m) => ['Keg', 'Aging barrel', 'Mason jar', 'Mill', 'Loom', 'Cheese press', 'Bee house'].includes(m)), stations().join());
-      const kegCell = () => +([...doc.querySelectorAll('#farmSummary details.stations tbody tr')].find((tr) => /Aging barrel|Keg|Mason jar/.test(tr.cells[0].textContent))?.querySelector('strong')?.textContent || 0);
+      const kegCell = () => +([...doc.querySelectorAll('#farmProduce details.stations tbody tr')].find((tr) => /Aging barrel|Keg|Mason jar/.test(tr.cells[0].textContent))?.querySelector('strong')?.textContent || 0);
       const before = kegCell();
       $('#setRefills').value = 4; fire($('#setRefills'), 'change');
       check('more loads a day never needs more machines', kegCell() <= before && before > 0, `${before} -> ${kegCell()}`);
@@ -624,6 +636,19 @@
       $('#procSort').value = 'pct'; fire($('#procSort'), 'change');
       check('best % gain first is a wine/kimchi/aged chain', /wine|kimchi|mead|Aged/.test(doc.querySelector('#procTable tbody tr').textContent), procCrops()[0]);
 
+      { const link = doc.querySelector('#compareTable a.proc-link');
+        const name = link.textContent;
+        // Anchor .click() is stubbed out for the export test, so send a real click event.
+        const tap = (el) => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
+        tap(link);
+        check('crop names link to Processing showing just that item', doc.querySelector('button[data-tab="process"]').classList.contains('active') && $('#procFind').value === `"${name}"`
+          && procCrops().length >= 1 && procCrops().every((n) => n === name || n.startsWith(`${name} (`)) && !$('#procFindNote').hidden, `${name}: ${procCrops().join()}`);
+        $('#procFind').value = 'wine'; fire($('#procFind'), 'input');
+        check('find matches products as well as names', procCrops().includes('Melon') && !procCrops().includes('Milk (cow)'), procCrops().join());
+        tap($('#procFindNote').querySelector('[data-proc-clear]'));
+        check('clearing find restores the filtered list', $('#procFind').value === '' && $('#procFindNote').hidden && procCrops().length === procList.length, procCrops().length);
+        check('produce table shows each crop\'s best use with a link', [...doc.querySelectorAll('#farmProduce details.produce td.best-use')].length > 0 && !!doc.querySelector('#farmProduce details.produce th a.proc-link'), '');
+        check('tabs follow the farm workflow', [...doc.querySelectorAll('.tabs button')].map((b) => b.dataset.tab).join() === 'layout,farm,compare,process,assumptions', ''); }
       const tickBox = (sel, v, on) => { const b = $(sel).querySelector(`input[data-check="${v}"]`); b.checked = on; fire(b, 'change'); };
       tickBox('#procSeasonFilter', '__none', true);
       check('season None hides all crops', !doc.querySelector('#procTable tbody tr.proc-first') && /None/.test($('#procSeasonFilter summary').textContent), '');
