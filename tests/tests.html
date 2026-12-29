@@ -50,7 +50,28 @@
       const prices = (id, mult) => C.processChains(id, mult).map((ch) => ch.steps.map((st) => st.price).join('>')).join('|');
       check('seedling fruits are processed but not farm crops', D.SEEDLING_FRUITS.length === 12 && D.SEEDLING_FRUITS.every((c) => !D.CROPS_BY_ID[c.id] && C.processChains(c.id, 1).length), '');
       check('banana osmium jam/juice>wine', prices('banana', 2) === '165|220>990', prices('banana', 2));
-      check('cocoa bean only makes chocolate powder', prices('cocoa-bean', 1) === '170' && prices('cocoa-bean', 2) === '340', prices('cocoa-bean', 1));
+      check('cocoa bean makes chocolate powder and cacao fruit juice/wine', prices('cocoa-bean', 1) === '170|185>835', prices('cocoa-bean', 1));
+      { const last = (id, name) => C.processChains(id, 1).flatMap((ch) => ch.steps).find((st) => st.name === name)?.price;
+        check('wiki prices: veg wines, corn flour, kiracha sauce', last('pumpkin', 'Pumpkin wine') === 520 && prices('pumpkin', 2).endsWith('>1045')
+          && prices('taro-root', 2).endsWith('>215') && last('sweet-potato', 'Sweet potato wine') === 295
+          && last('taro-root', 'Taro root wine') === 110 && last('corn', 'Corn flour') === 50 && last('hot-pepper', 'Kiracha sauce') === 70,
+          ['pumpkin', 'sweet-potato', 'taro-root'].map((id) => prices(id, 1)).join(' / ')); }
+      { const by = {}; for (const c of D.PROCESS_GROUPS.find((g) => g.id === 'animal').items) (by[c.animal] = by[c.animal] || []).push(c.name);
+        check('animal products map to 15 animals', Object.keys(by).length === 15 && by.Cow.length === 6 && by.Chicken.length === 6 && by.Carapoultry.join() === 'Cara egg,Large cara egg'
+          && by.Luwak.length === 2 && by.Pig.join() === 'Black truffle,White truffle' && by.Sheep.join() === 'Wool,Large wool', JSON.stringify(by)); }
+      check('fruit trees: 7 trees, rank C, 18 fruits a year, sapling prices', D.FRUIT_TREES.length === 7 && D.FRUIT_TREES.every((t) => t.rank === 'C' && t.harvestDays.length * t.yield === 18)
+        && D.FRUIT_TREES.map((t) => t.seed).join() === '4000,4000,4500,4000,4500,4000,4250', D.FRUIT_TREES.map((t) => t.seed).join());
+      // Fandom machine tables: e.g. Pickled ginseng 150 > kimchi 750, Canola honey 70 > mead 315, oil 75.
+      check('forageables match the wiki base prices', prices('forage-ginseng', 1) === '150>750' && prices('forage-canola', 1) === '70>315|75'
+        && prices('forage-coconut-de-mer', 1) === '330>1485|330|375|240' && prices('forage-rafflesia', 1) === '2500'
+        && prices('forage-matsutake', 1) === '160' && prices('forage-cherry', 1) === '130' && prices('forage-white-hibiscus', 1) === '80>360',
+        ['ginseng', 'canola', 'coconut-de-mer', 'rafflesia', 'matsutake', 'cherry', 'white-hibiscus'].map((x) => prices('forage-' + x, 1)).join(' / '));
+      check('forageables are only on the Processing tab', D.FORAGEABLES.every((c) => !D.PROCESS_ITEMS.includes(c) && D.PROCESS_TAB_ITEMS.includes(c)), '');
+      // Fandom machine tables: Milk butter 135 / cheese 160 > 480, Apple jam 220 / juice 300 > wine 1350, ...
+      const more = { 'animal-milk': '135|160>480', 'animal-golden-egg': '200|150>450', 'tree-apple': '220|300>1350', 'tree-almond': '315|290',
+        'ocean-crop-bluecole': '645>3187|925', 'ocean-crop-petalia': '135>610', 'ocean-crop-red-reefbud': '75>375|90', 'ocean-seaweed': '4', 'ocean-sea-salt': '40' };
+      check('other processable items match the wiki', Object.entries(more).every(([id, want]) => prices(id, 1) === want),
+        Object.keys(more).map((id) => `${id}=${prices(id, 1)}`).join(' '));
       const ban = C.simulate(D.PROCESS_ITEMS_BY_ID['banana'], { season: 'spring', day: 1, tiles: 8, maxSeasons: 2, fertilizer: { id: 'fert1', kind: 'quality', cost: 7 } });
       check('fruit plant: 10 days, every 4, 2 fruits, 4 tiles', ban.harvestDays.length === 12 && ban.harvests[0].day === 11 && ban.harvests[11].season === 'summer' && ban.itemsPerHarvest === 2
         && ban.seedsBought === 1 && Math.abs(ban.perTile.revenue - 12 * 2 * ban.pricePerItem / 4) < 1e-9 && ban.perTile.cost === 800 / 4 + 7 && Math.abs(ban.profit - ban.perTile.profit * 8) < 1e-9, JSON.stringify(ban.perTile));
@@ -97,7 +118,10 @@
       // Expected price from official quality odds.
       check('basic seeds expected price', Math.abs(C.expectedPrice(100, 'basic', 'none') - (95 + 3 * 1.15 + 2 * 1.3)) < 1e-9, `got ${C.expectedPrice(100, 'basic', 'none')}`);
       check('osmium seeds expected price', Math.abs(C.expectedPrice(100, 'osmium', 'none') - (5 * 1.3 + 40 * 1.5 + 55 * 2)) < 1e-9, '');
-      check('gold seeds + fertilizer falls back to seed odds', C.expectedPrice(100, 'gold', 'fert2') === C.expectedPrice(100, 'gold', 'none'), '');
+      check('estimated gold/osmium fertilizer odds: small, ordered gains', ['gold', 'osmium'].every((u) => {
+        const [n, f1, f2] = ['none', 'fert1', 'fert2'].map((f) => C.expectedPrice(100, u, f));
+        return n < f1 && f1 < f2 && f2 < n * 1.1 && D.QUALITY_ODDS_ESTIMATED[u].join() === 'fert1,fert2';
+      }) && Math.abs(C.expectedPrice(100, 'gold', 'fert1') - 158.9) < 0.1, ['gold', 'osmium'].map((u) => ['none', 'fert1', 'fert2'].map((f) => C.expectedPrice(100, u, f).toFixed(2))).join(' '));
       check('Fertilizer II beats none', C.expectedPrice(100, 'basic', 'fert2') > C.expectedPrice(100, 'basic', 'none'), '');
       { const o = C.qualityOdds('bronze', 'fert2', true), b = C.qualityOdds('bronze', 'fert2');
         check('Quality Crop skill moves 10% of each tier up one', Math.abs(o.reduce((x, y) => x + y, 0) - 100) < 1e-9 && Math.abs(o[0] - b[0] * 0.9) < 1e-9 && Math.abs(o[4] - (b[4] + b[3] * 0.1)) < 1e-9, o.join());
@@ -121,6 +145,7 @@
       check('cauliflower finisher is potato (day 21 -> 26)', fillers[0].crop.id === 'potato' && fillers[0].r.harvestDays.join() === '26', JSON.stringify(fillers.map((x) => x.crop.id)));
       check('finishers all mature by day 28', fillers.every((x) => x.r.harvestDays.every((d) => d <= 28)), '');
       check('finisher stays in one season', C.fillerOptions(caul, [D.CROPS_BY_ID.radish], {}).every((x) => x.r.seasons.length === 1), '');
+      check('finisher skips seeds that can\'t be bought', C.fillerOptions(caul, [D.CROPS_BY_ID.radish], {}, () => false).length === 0 && C.fillerOptions(caul, [D.CROPS_BY_ID.radish], {}, () => true).length > 0, '');
       const fertSplit = C.seasonBreakdown(sim('potato', 'spring', 1, { fertilizer: fert, reapplyFertilizer: false }));
       check('season split counts fertilizer once when not reapplied', fertSplit.spring.cost === 5 * 25 + 10, `got ${fertSplit.spring.cost}`);
 

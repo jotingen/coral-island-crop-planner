@@ -77,6 +77,7 @@ table.data th.sorted-desc::after { content: " \25BC"; }
 table.data tbody tr:hover { background: #f6fbfa; }
 table.data tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
 tr.locked { color: #9aaeae; }
+tr.tree-now td { background: rgba(46, 160, 140, 0.12); }
 td.neg { color: #c0392b; }
 td.pos { color: #1e8449; }
 table.data td.left { text-align: left; }
@@ -125,6 +126,9 @@ details.guide > summary { cursor: pointer; font-weight: 700; margin-bottom: 8px;
 .guide-season h4 { margin: 2px 0 6px; }
 .g-cost { font-size: 12px; margin: -2px 0 6px; color: var(--muted); }
 .g-cost b { color: inherit; }
+.g-ahead { margin: 0 0 8px; padding: 6px 8px; border-left: 3px solid #e0a526; background: #fff8e6; font-size: 13px; }
+ul .g-ahead { list-style: none; }
+html[data-theme="dark"] .g-ahead { background: #2e2716; }
 .first-day { margin: 0 0 6px; }
 #startWhen[hidden], #startFunding[hidden], #yearlyFunding[hidden], #minYieldOpts[hidden] { display: none; }
 .shop-controls { margin: 6px 0; }
@@ -197,6 +201,9 @@ td.thin { color: #c77700; }
 .hint.neg { color: #c0392b; }
 fieldset.auto-plan input#startGold { width: 12ch; }
 table.data tr.proc-first td { border-top: 2px solid var(--line); }
+table.data.odds tr.group-start td { border-top: 2px solid var(--line); }
+table.data.odds td[rowspan] { vertical-align: top; }
+table.data.odds tr.estimated td { font-style: italic; color: var(--muted); }
 .proc-machine { color: #6b7785; font-size: 0.85em; }
 .lay-groups { margin: 4px 0; padding-left: 22px; }
 .lay-farm-map { display: block; width: min(100%, 688px); height: auto; cursor: crosshair; touch-action: none; user-select: none; }

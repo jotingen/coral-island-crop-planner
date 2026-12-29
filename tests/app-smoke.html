@@ -6,7 +6,7 @@
 </head>
 <body>
   <pre id="out">running…</pre>
-  <iframe id="app" src="../index.html" style="width:1200px;height:800px"></iframe>
+  <iframe id="app" src="../index.html?store=smoketest" style="width:1200px;height:800px"></iframe>
   <script>
     // Drives the real page: compare -> farm -> save -> new -> load -> export -> import -> auto-plan.
     // Run headless with --allow-file-access-from-files so the iframe is scriptable.
@@ -20,21 +20,18 @@
     };
     const errors = [];
     let restore = () => {};
+    const TEST_KEYS = 'coralIslandPlanner-smoketest.';
 
     async function run() {
       const frame = document.getElementById('app');
       let w = frame.contentWindow;
-      // Keep the user's own autosave/saves if this page is opened in their everyday browser (file:// pages
-      // share storage). The backup is also kept in storage, so a run that was cut short (tab closed or
-      // navigated away) is undone by the next run instead of being backed up as the user's data.
-      const BACKUP_KEY = 'coralIslandPlanner.smokeTestBackup';
-      const left = w.localStorage.getItem(BACKUP_KEY);
-      const backup = left ? JSON.parse(left) : Object.fromEntries(Object.keys(w.localStorage).map((k) => [k, w.localStorage.getItem(k)]));
-      restore = () => { const ls = frame.contentWindow.localStorage; ls.clear(); for (const [k, v] of Object.entries(backup)) ls.setItem(k, v); };
-      w.localStorage.clear();
-      w.localStorage.setItem(BACKUP_KEY, JSON.stringify(backup));
+      // The app runs with ?store=smoketest, so it only uses the coralIslandPlanner-smoketest.* keys and the
+      // user's own farm and saves (other file:// pages share this storage) are never touched.
+      const clearTest = () => { const ls = frame.contentWindow.localStorage; Object.keys(ls).filter((k) => k.startsWith(TEST_KEYS)).forEach((k) => ls.removeItem(k)); };
+      restore = clearTest;
+      clearTest();
       // Start from fixed settings rather than the app defaults, so changing the defaults doesn't change the tests.
-      w.localStorage.setItem('coralIslandPlanner.current', JSON.stringify({ app: 'coral-island-crop-planner', version: 4, name: 'My farm',
+      w.localStorage.setItem('coralIslandPlanner-smoketest.current', JSON.stringify({ app: 'coral-island-crop-planner', version: 4, name: 'My farm',
         settings: { rank: 'F', seedUpgrade: 'basic', seedlingUpgrade: 'basic' }, compare: { showLocked: false }, process: { quality: 'osmium' },
         farm: { groups: [{ id: 'g1', cols: 1, rows: 1, type: 'III' }], auto: { fertilizer: 'none', fillFrom: 'corner', yearlyBreakEven: true, selfFund: false },
           start: { mode: 'running', season: 'spring', day: 1 } } }));
@@ -54,7 +51,11 @@
 
       const cmpRows = doc.querySelectorAll('#compareTable tbody tr').length;
       check('compare shows rank F spring crops', cmpRows === 6, `rows=${cmpRows}`);
+      check('fruit trees hidden below rank C', /rank C/.test($('#treeTable tbody').textContent), $('#treeTable tbody').textContent.slice(0, 60));
       $('#cmpShowLocked').checked = true; fire($('#cmpShowLocked'), 'change');
+      { const trees = [...doc.querySelectorAll('#treeTable tbody tr')];
+        check('show locked lists the 7 fruit trees, spring ones highlighted', trees.length === 7 && trees.filter((tr) => tr.classList.contains('tree-now')).map((tr) => tr.cells[0].textContent).sort().join() === 'Durian,Orange'
+          && trees.every((tr) => /= 18/.test(tr.cells[4].textContent)), trees.map((tr) => tr.cells[0].textContent).join()); }
       check('show locked adds crops and seedling fruits', doc.querySelectorAll('#compareTable tbody tr').length === 22
         && [...doc.querySelectorAll('#compareTable tbody tr')].filter((tr) => /seedling 2×2/.test(tr.textContent)).length === 6, doc.querySelectorAll('#compareTable tbody tr').length);
 
@@ -102,8 +103,8 @@
       doc.querySelectorAll('#farmMap [data-sp-toggle]')[1].click();
       check('turned off sprinkler drawn hatched and left out', doc.querySelectorAll('#farmMap .m-cell.m-off').length === 1 && doc.querySelectorAll('#farmList .sprinkler').length === 1
         && doc.querySelector('#farmList .sp-label').textContent === 'A1', '');
-      check('turned off sprinkler saved and not counted', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers[1].off === true
-        && JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers[1].seasons.spring.cropId === '' && Math.abs(seedCost() * 2 - cost2) < 2, `${seedCost()} vs ${cost2}`);
+      check('turned off sprinkler saved and not counted', JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.sprinklers[1].off === true
+        && JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.sprinklers[1].seasons.spring.cropId === '' && Math.abs(seedCost() * 2 - cost2) < 2, `${seedCost()} vs ${cost2}`);
       doc.querySelector('#farmMap .m-off [data-sp-toggle]').click();
       check('turning it back on plans it', !doc.querySelector('#farmMap .m-off') && doc.querySelectorAll('#farmList .sprinkler').length === 2 && cropAt(doc.querySelectorAll('#farmList .sprinkler')[1], 'spring') === 'cauliflower', '');
       setGrp(0, 'cols', '1');
@@ -111,22 +112,28 @@
 
       setGrp(0, 'type', 'II');
       check('sprinkler type re-plans', /48 Cauliflower seeds/.test(sp1().textContent) && cropOf('spring') === 'cauliflower', sp1().textContent.slice(0, 300));
-      check('farm autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers[0].tiles === 24, '');
+      check('farm autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.sprinklers[0].tiles === 24, '');
       const spType = () => $('#farmGroups [data-group-field="type"]').value;
       $('#farmName').value = 'Test farm'; fire($('#farmName'), 'change');
       $('#btnSave').click();
-      const saves = JSON.parse(w.localStorage.getItem('coralIslandPlanner.saves') || '{}');
+      const saves = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.saves') || '{}');
       check('save writes named farm', saves['Test farm'] && saves['Test farm'].state.farm.groups[0].type === 'II' && /Test farm/.test($('#savedFarms').textContent), '');
 
       $('#btnNew').click();
       check('new starts a default farm', $('#farmName').value === 'New farm' && spType() === 'III' && $('#autoCover').checked && $('#cmpShowLocked').checked
         && $('#setRank').value === 'B' && $('#startMode').value === 'fresh' && $('#autoFert').value === 'best' && doc.querySelectorAll('#farmList .sprinkler').length === 15, spType());
+      {
+        // The default fresh Fall start: Summer pays for the yearly plan's Fall under the same funding rules,
+        // even with the running plan's "Cover the next planting" off.
+        const after = [...doc.querySelectorAll('tr.after-next td')].slice(0, 4).map((td) => parseFloat(td.firstChild.textContent.replace(/\u2212/g, '-').replace(/,/g, '')));
+        check('fresh start: last season pays for the yearly plan\'s start season', after.length === 4 && after.every((x) => x >= 0), after.join());
+      }
 
       $('#savedFarms').value = 'Test farm';
       $('#btnLoad').click();
       check('load restores farm', spType() === 'II' && cropOf('spring') === 'cauliflower' && $('#farmName').value === 'Test farm' && $('#cmpShowLocked').checked, spType());
 
-      const cur = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current'));
+      const cur = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current'));
       check('autosave current state', cur && cur.name === 'Test farm' && !('plantings' in cur), '');
 
       // Export: capture the blob instead of downloading.
@@ -175,16 +182,13 @@
       await waitFor(() => /Import failed/.test($('#status').textContent));
       check('bad import rejected', spType() === 'II' && /Import failed/.test($('#status').textContent), $('#status').textContent);
 
-      // Fertilizer assumptions edit + reset.
-      const fcost = doc.querySelector('#fertTable input[data-fert="fert2"][data-prop="cost"]');
-      fcost.value = '99'; fire(fcost, 'change');
-      check('fertilizer cost editable', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).fertilizers.fert2.cost === 99, '');
-      $('#btnResetFert').click();
-      check('reset fertilizer defaults', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).fertilizers.fert2.cost === w.CIData.FERTILIZERS.find((f) => f.id === 'fert2').cost, '');
+      // Fertilizer costs are Sam's fixed prices.
+      check('fertilizer costs are fixed', !doc.querySelector('#fertTable input, #btnResetFert') && /Fertilizer I\s*Better quality odds\s*40g/.test($('#fertTable').textContent)
+        && /Fertilizer II\s*Better quality odds\s*70g/.test($('#fertTable').textContent), $('#fertTable').textContent);
 
       $('#savedFarms').value = 'Test farm';
       $('#btnDelete').click();
-      check('delete removes save', !JSON.parse(w.localStorage.getItem('coralIslandPlanner.saves'))['Test farm'] && /No saved farms/.test($('#savedFarms').textContent), '');
+      check('delete removes save', !JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.saves'))['Test farm'] && /No saved farms/.test($('#savedFarms').textContent), '');
 
       // Auto-plan: every crop at least once per season, best crop on the rest.
       const autoBuild = (cols, rows, cover) => {
@@ -246,7 +250,7 @@
       check('auto-plan keeps large group on best crop', sp2.slice(0, 9).every((c) => c === 'cauliflower'), sp2.join());
       const small = [...doc.querySelectorAll('#farmList .sprinkler')].slice(9).flatMap((b) => { const tr = b.querySelector('tr[data-season="spring"]'); return (tr.dataset.starters || '').split(' ').concat(tr.dataset.crop); });
       check('auto-plan puts must-grow crops on small group', ['carrot', 'daisy', 'peony', 'potato', 'turnip'].every((c) => small.includes(c)), small.join());
-      const saved = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm;
+      const saved = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm;
       check('groups autosaved', saved.groups.length === 2 && saved.groups[1].cols === 4 && saved.groups[1].type === 'II', JSON.stringify(saved.groups));
       doc.querySelectorAll('#farmGroups [data-group-remove]')[1].click();
       check('remove group', doc.querySelectorAll('#farmList .sprinkler').length === 9 && doc.querySelector('#farmList .sp-label').textContent === 'A1', '');
@@ -294,12 +298,6 @@
         && Object.values(fertTrip.items).reduce((sum, item) => sum + itemAmounts(item[1])[1], 0) === num(fertTrip.bulk), JSON.stringify(fertTrip));
       check('shop: first-day budget warns when the bulk cart exceeds starting gold', num(fertTrip.today) <= 12000 && num(fertTrip.bulk) > 12000
         && /over your 12,000g starting gold\. First day only/.test(shopCard('Spring')), shopCard('Spring').slice(0, 260));
-      set('#fertTable input[data-fert="fert1"]', 7);
-      const [customTrip] = shopRows('Spring');
-      const [customQty, customCost] = itemAmounts(customTrip.items['Fertilizer I'][1]);
-      check('shop: custom cost does not change the actual Sam checkout subtotal', customCost === customQty * 7
-        && num(customTrip.sam) === num(customTrip.bulk) + customQty * 33 && /40g each at Sam's/.test(shopCard('Spring')), JSON.stringify(customTrip));
-      $('#btnResetFert').click();
       set('#startGoldFor', 'bulk');
       check('shop: bulk-budgeted plan fits the cap at the actual shelf price', num(springCost()) <= 12000
         && (shopRows('Spring')[0]?.bulk || '0') === springCost() && !/over your 12,000g/.test(shopCard('Spring')), shopCard('Spring').slice(0, 260));
@@ -342,14 +340,32 @@
       check('shop: online list puts fertilizer first and seeds in stock order', fallOrder[0] === 'Fertilizer II'
         && fallOrder.filter((label) => ['Garlic seeds', 'Rice seeds', 'Blue dahlia seeds'].includes(label)).join(',') === 'Garlic seeds,Rice seeds,Blue dahlia seeds', fallOrder.join(','));
       const [fallFertQty, fallFertGold] = itemAmounts(fallTrip.items['Fertilizer II'][1]);
-      check('shop: 70g Fertilizer II and out-of-stock fall seeds are priced separately', fallFertGold === fallFertQty * 70
-        && !!fallTrip.items['Cotton seeds'] && /Sam's sells these in Winter only/.test(shopCard('Fall'))
-        && num(fallTrip.sam) < num(fallTrip.bulk), JSON.stringify(fallTrip).slice(0, 250));
+      check('shop: 70g Fertilizer II; out-of-season seeds are bought ahead in their shop season', fallFertGold === fallFertQty * 70
+        && !fallTrip.items['Cotton seeds'] && !/sells these in/.test(shopCard('Fall')) && /\*/.test(shopRows('Winter')[0].items['Cotton seeds'][1]) && /\* Includes [\d,]+ Cotton seeds for next Fall\./.test(shopCard('Winter'))
+        && !fallTrip.sam, JSON.stringify(fallTrip).slice(0, 250));
       $('#shopComputer').checked = false; fire($('#shopComputer'), 'change');
       check('no order split when shopping in person', !/place 2 orders/.test(shopCard('Fall')), '');
+      // Seeds Sam sells only in Summer (Lily, Hot pepper) can't be planted in Fall by a fresh start that begins in Fall.
+      const plantedIn = (season) => [...doc.querySelectorAll(`#farmList tr.start[data-season="${season}"]`)].flatMap((tr) => (tr.dataset.starters || '').split(' ').filter(Boolean).concat(tr.dataset.crop || []));
+      set('#startMode', 'fresh'); set('#startSeason', 'fall'); set('#startDay', 1);
+      check('fresh Fall start: no Summer-only seeds in Fall', !plantedIn('fall').some((c) => c === 'lily' || c === 'hot-pepper') && plantedIn('summer').includes('lily'), plantedIn('fall').join());
+      $('#startPrebuy').checked = true; fire($('#startPrebuy'), 'change');
+      const [pre] = shopRows('Fall');
+      check('seeds bought before the start: planted in Fall and listed on Day -1', plantedIn('fall').includes('lily') && pre.day === 'Day \u22121 before your start'
+        && /\*/.test(pre.items['Lily seeds'][1]) && /\* Includes [\d,]+ Lily seeds for Fall\./.test(shopCard('Fall')) && !/sells these in/.test(shopCard('Fall')), plantedIn('fall').join() + ' | ' + JSON.stringify(pre).slice(0, 200));
+      $('#startPrebuy').checked = false; fire($('#startPrebuy'), 'change');
+      set('#startSeason', 'summer'); set('#startDay', 3); set('#startMode', 'running');
+      check('running farm buys Lily ahead in Summer for Fall', plantedIn('fall').includes('lily') && shopRows('Summer').every((r) => /\*/.test(r.items['Lily seeds'][1])) && /\* Includes [\d,]+ Lily seeds for Fall\./.test(shopCard('Summer')), plantedIn('fall').join());
+      { const lilyFirst = [...doc.querySelectorAll('#farmList tr.start[data-season="fall"]')].filter((tr) => ((tr.dataset.starters || '').split(' ').filter(Boolean)[0] || tr.dataset.crop) === 'lily').length;
+        doc.querySelector('[data-map-view="summer"]').click();
+        const loads = [...doc.querySelectorAll('.farm-map .m-cell')].filter((c) => /load [\d,]+ Lily seeds\*/.test(c.textContent));
+        check('farm map: SFH sprinklers starting Fall with Lily are loaded at the end of Summer', lilyFirst > 0 && loads.length > 0 && loads.length <= lilyFirst
+          && loads.every((c) => /SFH/.test(c.querySelector('.m-head').textContent) && /\* For Fall: Lily seeds/.test(c.textContent)), `${lilyFirst} ${loads.length}`); }
+      const aheadIn = (sel) => [...doc.querySelectorAll(`${sel} .guide-season`)].filter((c) => c.querySelector('.g-ahead')).map((c) => c.querySelector('h4').textContent).join();
+      check('buy-ahead heads-up in the shopping plan and season guide', /Sam only sells these in Summer\..*Lily seeds for Fall/.test(doc.querySelector('#farmGuide .g-ahead')?.textContent || '') && !aheadIn('#farmShop') && aheadIn('#farmGuide').includes('Summer'), aheadIn('#farmShop') + ' | ' + aheadIn('#farmGuide'));
       set('#fruitPlots', 0);
       $('#setRank').value = rank0; fire($('#setRank'), 'change');
-      check('start settings autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.start.day === 3, '');
+      check('start settings autosaved', JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.start.day === 3, '');
       autoBuild(2, 1, true);
       check('auto-plan reports too few sprinklers', /you need at least 3 sprinklers \(you have 2\)/.test(notes()), notes());
       // Crops one after another in a sprinkler: every crop on 3 sprinklers, regrowing crops only last.
@@ -426,7 +442,7 @@
       $('#autoValue').value = 'processed'; fire($('#autoValue'), 'change');
       const procPicks = ['spring', 'summer', 'fall', 'winter'].map((s) => cropsIn(s).join()).join('|');
       check('processed value changes auto-plan picks', procPicks !== rawPicks, rawPicks + ' / ' + procPicks);
-      check('processed value shows the note and saves', !!doc.querySelector('#farmSummary .value-note') && JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.auto.valueBy === 'processed', '');
+      check('processed value shows the note and saves', !!doc.querySelector('#farmSummary .value-note') && JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.auto.valueBy === 'processed', '');
       $('#autoValue').value = 'raw'; fire($('#autoValue'), 'change');
 
       // Focus and Minimum yields. Produce table cell: "items · basic · bronze · silver · gold · osmium".
@@ -453,7 +469,7 @@
       setMin('osmium', 2000); check('min yield shortfall gives sprinkler count', /you need at least \d+ sprinklers of \d+ tiles/.test(notes()) && /Below the minimum/.test(notes()), notes());
       setMin('osmium', 0); setMin('silver', 200); const prodS = produceOf();
       check('min yield mode meets silver minimum', !notes() && Object.values(prodS).every((c) => c.every((x) => !x.low)) && prodS.Daisy[0].v[3] >= 200, notes() + JSON.stringify(prodS));
-      check('five quality minimums saved', Object.keys(JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.auto.min).join() === 'basic,bronze,silver,gold,osmium', '');
+      check('five quality minimums saved', Object.keys(JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.auto.min).join() === 'basic,bronze,silver,gold,osmium', '');
       setMinYield(false);
       check('Minimum yields off ignores the minimums', doc.querySelector('#minYieldOpts').hidden && !Object.values(produceOf()).some((c) => c.some((x) => x.low)) && produceOf().Daisy[0].v[3] < 200, notes());
       setMin('silver', 0); $('#autoFert').value = 'none'; fire($('#autoFert'), 'change');
@@ -559,7 +575,7 @@
       const planWith = (f) => { $('#autoFert').value = f; fire($('#autoFert'), 'change'); return yearTotal(); };
       const fixed = ['none', 'fert1', 'fert2'].map((f) => planWith(f));
       const bestTotal = planWith('best');
-      const used = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.sprinklers.map((sp) => sp.seasons.spring.fertilizer);
+      const used = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.sprinklers.map((sp) => sp.seasons.spring.fertilizer);
       check('Best fertilizer beats every single fertilizer', bestTotal >= Math.max(...fixed) - 1 && used.every((f) => ['none', 'fert1', 'fert2'].includes(f)), `${bestTotal} vs ${fixed.join()}`);
       check('no Flash fertilizer offered', ![...$('#autoFert').options].some((o) => /flash/i.test(o.value + o.textContent)), '');
       $('#autoSfh').checked = true; fire($('#autoSfh'), 'change');
@@ -575,13 +591,36 @@
       check('more loads a day never needs more machines', kegCell() <= before && before > 0, `${before} -> ${kegCell()}`);
       $('#setRefills').value = 1; fire($('#setRefills'), 'change');
       const procCrops = () => [...doc.querySelectorAll('#procTable tbody tr.proc-first td:first-child')].map((td) => td.textContent);
-      const procName = (c) => (c.seedling ? `${c.name} (seedling)` : c.name);
-      check('processing defaults to osmium rows', [...doc.querySelectorAll('#procTable tbody tr td:nth-child(2)')].every((td) => td.textContent === 'Osmium') && procCrops().length === w.CIData.PROCESS_ITEMS.length && procCrops().includes('Banana (seedling)'), procCrops().length);
+      const procName = (c) => { const g = w.CIData.PROCESS_GROUPS.find((x) => x.items.includes(c)); return c.name + (c.seedling ? ' (seedling)' : c.animal ? ` (${c.animal.toLowerCase()})` : g.tag ? ` (${g.tag})` : ''); };
+      const procList = w.CIData.PROCESS_TAB_ITEMS.filter((c) => (w.CIData.PROCESSING[c.id] || []).length);
+      const animalRows = new Set(procList.filter((c) => c.animal).map(procName));
+      const nonCrop = (n) => /\((seedling|forageable|ocean|ocean crop|fruit tree)\)/.test(n) || animalRows.has(n);
+      check('processing defaults to osmium rows', [...doc.querySelectorAll('#procTable tbody tr td:nth-child(2)')].every((td) => td.textContent === 'Osmium') && procCrops().length === procList.length && procCrops().includes('Banana (seedling)'), procCrops().length);
       check('processing has two step columns', doc.querySelectorAll('#procTable thead th').length === 10, doc.querySelectorAll('#procTable thead th').length);
       $('#procSort').value = 'name'; fire($('#procSort'), 'change');
-      check('processing sorts by name', procCrops().join() === w.CIData.PROCESS_ITEMS.map(procName).join(), procCrops().slice(0, 3).join());
+      check('processing sorts by name', procCrops().join() === procList.map(procName).join(), procCrops().slice(0, 3).join());
       $('#procQuality').value = 'all'; fire($('#procQuality'), 'change');
       check('all qualities shows 5 melon rows per path', [...doc.querySelectorAll('#procTable tbody tr')].filter((tr) => /Melon wine/.test(tr.textContent)).length === 5, '');
+      { $('#procBestOnly').checked = true; fire($('#procBestOnly'), 'change');
+        const melon = [...doc.querySelectorAll('#procTable tbody tr')].filter((tr) => /Melon (jam|juice|wine)/.test(tr.textContent));
+        check('most valuable path only: one melon row per quality, the wine', melon.length === 5 && melon.every((tr) => /Melon wine/.test(tr.textContent)), melon.length);
+        $('#procBestOnly').checked = false; fire($('#procBestOnly'), 'change'); }
+      check('every group is listed by default', ['Ginseng (forageable)', 'Milk (cow)', 'Gesha coffee bean (luwak)', 'Apple (fruit tree)', 'Bluecole (ocean crop)', 'Geoduck (ocean)'].every((n) => procCrops().includes(n)), '');
+      { const tick = (sel, v, on) => { const b = $(sel).querySelector(`input[data-check="${v}"]`); b.checked = on; fire(b, 'change'); };
+        tick('#procForageFilter', '__none', true); tick('#procAnimalFilter', '__none', true);
+        check('a group filter set to None hides only that group', !procCrops().some((n) => /\(forageable\)/.test(n) || animalRows.has(n)) && procCrops().includes('Melon') && procCrops().includes('Geoduck (ocean)')
+          && /None/.test($('#procAnimalFilter summary').textContent) && /All/.test($('#procCropFilter summary').textContent), procCrops().length);
+        tick('#procForageFilter', '__all', true);
+        check('(All) in one group leaves the others hidden', procCrops().includes('Ginseng (forageable)') && !procCrops().includes('Milk (cow)'), '');
+        tick('#procAnimalFilter', '__all', true);
+        const animals = [...$('#procAnimalFilter').querySelectorAll('.check-list label')].map((l) => l.textContent.trim());
+        check('animal filter lists the 15 animals', animals.length === 15 && animals.includes('Cow') && animals.includes('Luwak') && !animals.includes('Milk'), animals.join());
+        tick('#procAnimalFilter', 'animal:Cow', false);
+        const cowGone = ['Milk (cow)', 'Large milk (cow)', 'Golden milk (cow)', 'Large Starlet milk (cow)'].every((n) => !procCrops().includes(n));
+        check('unticking Cow hides all cow milks only', cowGone && procCrops().includes('Goat milk (goat)') && procCrops().includes('Egg (chicken)')
+          && /14 of 15/.test($('#procAnimalFilter summary').textContent), $('#procAnimalFilter summary').textContent);
+        tick('#procAnimalFilter', 'animal:Cow', true);
+        check('ticking Cow shows them again', procCrops().includes('Large golden milk (cow)') && /All/.test($('#procAnimalFilter summary').textContent), ''); }
       $('#procSort').value = 'pct'; fire($('#procSort'), 'change');
       check('best % gain first is a wine/kimchi/aged chain', /wine|kimchi|mead|Aged/.test(doc.querySelector('#procTable tbody tr').textContent), procCrops()[0]);
 
@@ -589,15 +628,24 @@
       tickBox('#procSeasonFilter', '__none', true);
       check('season None hides all crops', !doc.querySelector('#procTable tbody tr.proc-first') && /None/.test($('#procSeasonFilter summary').textContent), '');
       tickBox('#procSeasonFilter', 'winter', true);
-      check('winter season shows winter crops only', procCrops().sort().join() === 'Avocado (seedling),Cocoa bean (seedling),Cotton,Lemon (seedling),Lychee (seedling),Pear (seedling),Snake fruit (seedling),Snowdrop,Tea leaf', procCrops().join());
+      check('winter season shows winter crops only', procCrops().filter((n) => !nonCrop(n) || /\(seedling\)/.test(n)).sort().join() === 'Avocado (seedling),Cocoa bean (seedling),Cotton,Lemon (seedling),Lychee (seedling),Pear (seedling),Snake fruit (seedling),Snowdrop,Tea leaf' && procCrops().includes('Rafflesia (forageable)') && !procCrops().includes('Cherry (forageable)'), procCrops().join());
       tickBox('#procSeasonFilter', '__all', true);
       tickBox('#procCropFilter', '__none', true);
       tickBox('#procCropFilter', 'melon', true);
-      check('crop filter shows only ticked crop', procCrops().join() === 'Melon' && /1 of/.test($('#procCropFilter summary').textContent), procCrops().join());
+      const cropRows = () => procCrops().filter((n) => !nonCrop(n));
+      check('crop filter shows only ticked crop', cropRows().join() === 'Melon' && /1 of/.test($('#procCropFilter summary').textContent) && procCrops().includes('Milk (cow)')
+        && procCrops().includes('Banana (seedling)'), procCrops().join());
+      { const labels = [...$('#procCropFilter').querySelectorAll('.check-list label')].map((l) => l.textContent.trim());
+        const sLabels = [...$('#procSeedlingFilter').querySelectorAll('.check-list label')].map((l) => l.textContent.trim());
+        check('seedling fruits have their own dropdown', !labels.includes('Banana') && !labels.some((t) => /seedling/.test(t)) && sLabels.includes('Banana') && sLabels.includes('Cocoa bean')
+          && /^Seedling fruits: All/.test($('#procSeedlingFilter summary').textContent), sLabels.join());
+        tickBox('#procSeedlingFilter', '__none', true);
+        check('seedling None hides seedling fruits only', !procCrops().some((n) => /\(seedling\)/.test(n)) && cropRows().join() === 'Melon', procCrops().filter((n) => /seedling/.test(n)).join());
+        tickBox('#procSeedlingFilter', '__all', true); }
       tickBox('#procCropFilter', '__none', false);
-      check('unticking None shows all crops', procCrops().length === w.CIData.PROCESS_ITEMS.length, procCrops().length);
+      check('unticking None shows all crops', procCrops().length === procList.length, procCrops().length);
       tickBox('#procCropFilter', '__all', false);
-      check('unticking All hides all crops', procCrops().length === 0, procCrops().length);
+      check('unticking All hides all crops', cropRows().length === 0 && procCrops().length === procList.filter((c) => !w.CIData.PROCESS_GROUPS[0].items.includes(c)).length, procCrops().length);
       tickBox('#procCropFilter', '__all', true);
 
       // Seedling plots: two plantings a year on the plots, best fruit per pair of seasons.
@@ -617,7 +665,7 @@
       const seedYear = amount(doc.querySelector('.farm-costs tr.seed-profit td:last-child').textContent);
       const seedSpend = amount(costRow().querySelectorAll('td')[4].textContent) - costBefore;
       check('seedling plots count in the farm costs and profit', seedYear > 0 && seedYear <= bestYear && seedSpend > 0, `${seedYear} vs ${bestYear}, cost +${seedSpend}`);
-      const viewWas = w.JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.view;
+      const viewWas = w.JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.view;
       doc.querySelector('[data-map-view="year"]').click();
       const seedCell = () => doc.querySelector('.map-seed .m-cell');
       const fruitNames = fruitRows().map((tr) => tr.querySelector('.hint').textContent);
@@ -681,14 +729,14 @@
       const dayCards = [...doc.querySelectorAll('#farmGuide .guide-daily .guide-season')];
       const dayTags = dayCards.length ? [...dayCards[0].querySelectorAll('.g-day > .g-tag')].map((t) => Number(t.textContent.replace(/\D/g, ''))) : [];
       check('season guide day by day lists days in order', dayTags.length > 1 && dayTags.every((d, i) => !i || d > dayTags[i - 1]) && /Harvest/.test($('#farmGuide').textContent) && /Plant/.test($('#farmGuide').textContent)
-        && w.JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm.guideMode === 'daily', dayTags.join(','));
+        && w.JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.guideMode === 'daily', dayTags.join(','));
       doc.querySelector('[data-guide-mode="bulk"]').click();
       check('season guide back to bulk', !doc.querySelector('#farmGuide .guide-daily') && doc.querySelector('#farmGuide .g-plant'), '');
 
       const theme0 = doc.documentElement.dataset.theme;
       $('#btnTheme').click();
       const theme1 = doc.documentElement.dataset.theme;
-      check('theme toggle switches and remembers', theme1 !== theme0 && w.localStorage.getItem('coralIslandPlanner.theme') === theme1
+      check('theme toggle switches and remembers', theme1 !== theme0 && w.localStorage.getItem('coralIslandPlanner-smoketest.theme') === theme1
         && $('#btnTheme').textContent === (theme1 === 'dark' ? 'Light mode' : 'Dark mode'), `${theme0} -> ${theme1}`);
       $('#btnTheme').click();
 
@@ -844,20 +892,20 @@
       check('field layout caps groups even if the sprinkler minimum cannot be met', layGroups === 1 && /higher group limit/.test($('#layResult .plan-notes').textContent), $('#layResult').textContent.slice(0, 200));
       const layCount = Number(($('#layResult').textContent.match(/(\d+) sprinklers/) || [])[1]);
       $('#btnLayApply').click();
-      const layFarm = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current')).farm;
+      const layFarm = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm;
       check('field layout copies its groups to My farm', layGroups > 0 && layFarm.groups.length === layGroups && layFarm.sprinklers.length === layCount, `${layGroups} ${layFarm.groups.length} ${layFarm.sprinklers.length} ${layCount}`);
       doc.querySelector('button[data-tab="farm"]').click();
       check('no page errors', errors.length === 0, errors.join('; '));
 
       // Save versions: older saves are upgraded (originals backed up), newer ones are left alone.
-      const v = JSON.parse(w.localStorage.getItem('coralIslandPlanner.current'));
+      const v = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current'));
       const ver = v.version;
       const old = Object.assign({}, v, { name: 'Old farm', fertilizers: { fert1: { cost: 7 }, fert2: { cost: 22 } } }); delete old.version;
       const oldCurrent = Object.assign({}, old, { version: 2, fertilizers: { ...old.fertilizers, fert1: { cost: 3 }, fert3: { cost: 9 } },
         farm: Object.assign({}, v.farm, { auto: Object.assign({}, v.farm.auto, { fertilizer: 'fert3' }) }) });
       const newer = Object.assign({}, v, { name: 'Future farm', version: ver + 1, futureField: 1 });
-      w.localStorage.setItem('coralIslandPlanner.current', JSON.stringify(oldCurrent));
-      w.localStorage.setItem('coralIslandPlanner.saves', JSON.stringify({ 'Old farm': { savedAt: '2026-01-01T00:00:00Z', state: old }, 'Future farm': { savedAt: '2026-01-01T00:00:00Z', state: newer } }));
+      w.localStorage.setItem('coralIslandPlanner-smoketest.current', JSON.stringify(oldCurrent));
+      w.localStorage.setItem('coralIslandPlanner-smoketest.saves', JSON.stringify({ 'Old farm': { savedAt: '2026-01-01T00:00:00Z', state: old }, 'Future farm': { savedAt: '2026-01-01T00:00:00Z', state: newer } }));
       w.location.reload();
       await new Promise((r) => frame.addEventListener('load', r, { once: true }));
       w = frame.contentWindow;
@@ -867,19 +915,15 @@
         && w.document.querySelector('#layFarmArea rect')?.getAttribute('width') === '20'
         && w.document.querySelectorAll('#layFarmArea rect').length === 15, '');
       const ls = (k) => JSON.parse(w.localStorage.getItem(k));
-      const up = ls('coralIslandPlanner.saves');
+      const up = ls('coralIslandPlanner-smoketest.saves');
       check('old saves upgraded to the current version', ver >= 2 && up['Old farm'].state.version === ver && up['Old farm'].state.farm.sprinklers.length === v.farm.sprinklers.length
-        && ls('coralIslandPlanner.current').version === ver, JSON.stringify(up['Old farm'].state.version));
-      check('old saves backed up', !ls('coralIslandPlanner.saves.backup-v1')['Old farm'].state.version, '');
-      const migrated = up['Old farm'].state.fertilizers;
-      const currentFert = ls('coralIslandPlanner.current').fertilizers;
-      check('legacy fertilizer defaults update in saved and current farms without replacing custom costs',
-        migrated.fert1.cost === 40 && migrated.fert2.cost === 70 && currentFert.fert1.cost === 3 && currentFert.fert2.cost === 70, JSON.stringify({ migrated, currentFert }));
-      check('removed Fertilizer III moves to Fertilizer II', !currentFert.fert3 && ls('coralIslandPlanner.current').farm.auto.fertilizer === 'fert2', JSON.stringify(ls('coralIslandPlanner.current').farm.auto));
+        && ls('coralIslandPlanner-smoketest.current').version === ver, JSON.stringify(up['Old farm'].state.version));
+      check('old saves backed up', !ls('coralIslandPlanner-smoketest.saves.backup-v1')['Old farm'].state.version, '');
+      check('fertilizer costs in old saves are ignored', !up['Old farm'].state.fertilizers && !ls('coralIslandPlanner-smoketest.current').fertilizers, '');
+      check('removed Fertilizer III moves to Fertilizer II', ls('coralIslandPlanner-smoketest.current').farm.auto.fertilizer === 'fert2', JSON.stringify(ls('coralIslandPlanner-smoketest.current').farm.auto));
       check('newer saves left alone and marked', up['Future farm'].state.version === ver + 1 && up['Future farm'].state.futureField === 1
         && /Future farm \(.*newer version\)/.test(w.document.querySelector('#savedFarms').textContent), w.document.querySelector('#savedFarms').textContent);
-      w.localStorage.clear();
-      w.localStorage.setItem(BACKUP_KEY, JSON.stringify(backup));
+      clearTest();
     }
 
     run().catch((e) => check('test run threw', false, e && e.stack || String(e))).finally(() => {

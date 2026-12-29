@@ -43,6 +43,7 @@
     <label class="field">Town rank <select id="setRank"></select></label>
     <label class="field">Seed upgrade (Ling's Lab) <select id="setSeedUpgrade"></select></label>
     <label class="field" title="Ling's Lab upgrade for fruit plant seedlings, used for the seedling plots and seedling fruits in Compare crops">Seedling upgrade <select id="setSeedlingUpgrade"></select></label>
+    <label class="field" title="Ling's Lab upgrade for fruit tree saplings, used for the fruit trees in Compare crops">Sapling upgrade <select id="setSaplingUpgrade"></select></label>
     <label class="field" title="How many times a day you load each artisan machine, for the processing stations count. A job finishing between loads waits for the next one">Machine loads/day <input id="setRefills" type="number" min="1" max="24" step="1"></label>
     <div class="checks">
       <label class="check" title="Single-harvest crops are replanted on harvest day while they can still mature"><input id="setReplant" type="checkbox"> Replant after harvest</label>
@@ -127,13 +128,14 @@
             <label class="field" title="Gold you have for seeds and fertilizer at the start. Auto-plan keeps the start season within it. 0 = no limit">Starting gold <input id="startGold" type="number" min="0" step="100"></label>
             <label class="field" title="Whole season: budget for all of the start season's seeds and fertilizer up front. First day only: budget for the first planting on every sprinkler. Replants and finishers need additional gold later.">Starting gold buys
               <select id="startGoldFor"><option value="bulk">Whole season (bulk)</option><option value="firstDay">First day only</option></select></label>
+            <label class="check" title="Sam sells Lily and Hot pepper seeds only in Summer and Cotton only in Winter. On: you bought them before your start, so they can be planted in any season they grow; the shopping plan lists them on Day -1. Off: they're only planted once the plan reaches their shop season."><input id="startPrebuy" type="checkbox"> Seeds bought before the start</label>
           </div>
           <div id="yearlyFunding" class="checks">
             <label class="check" title="Adjust crops so conservative sales cover this season's costs and the next planting's supplies, including next Spring. This does not use your Fresh start gold amount"><input id="autoYearlyBreakEven" type="checkbox"> Cover the next planting</label>
             <label class="check" title="A running farm keeps the gold it made earlier in the year, so a season can spend more than the season before it earned (for example Spring after a lean Winter), as long as the whole year makes a profit. Off: each season's profit has to pay for the next season's supplies on its own"><input id="autoYearlySavings" type="checkbox"> Use savings from earlier in the year</label>
           </div>
           <div id="startFunding" class="checks">
-          <label class="check" title="Each season's profit (sales counted with a safety margin for random quality) has to pay for the next season's seeds and fertilizer. The last season pays for the yearly plan's start season"><input id="autoSelfFund" type="checkbox"> Each season pays for the next</label>
+          <label class="check" title="Each season's profit (sales counted with a safety margin for random quality) has to pay for the next season's seeds and fertilizer. The last season pays for the yearly plan's start season, planned under the same rule"><input id="autoSelfFund" type="checkbox"> Each season pays for the next</label>
           <label class="check" title="Keep what is left over from good seasons as savings; a season whose profit doesn't cover the next one may use them, as long as savings never go below zero. Off: every season pays for the next on its own"><input id="autoCarry" type="checkbox"> Carry savings across seasons</label>
           </div>
         </section>
@@ -184,20 +186,37 @@
         </table>
       </div>
       <p class="hint">Revenue uses the expected sale price for your seed upgrade and fertilizer quality odds. Multi-season crops (e.g. Hot pepper) keep producing into the next season. Seedling fruits take a 2×2 plot per plant and give 2 fruits per harvest; their money columns are per tile so they compare with the other crops.</p>
+      <h3>Fruit trees</h3>
+      <p class="hint">Fruit trees are permanent, so they're compared per year. Each takes a 5?5 area, needs no watering or fertilizer, matures 28 days after planting (plant by day 1 of the season before its own to get its first season in full), then gives 3 fruits on days 5, 9, 13, 17, 21 and 25 of its season, every year. Quality uses the Sapling upgrade setting. Trees in the selected season are highlighted.</p>
+      <div class="table-wrap">
+        <table id="treeTable" class="data">
+          <thead><tr>
+            <th>Tree</th><th>Season</th><th>Rank</th><th>Sapling</th><th title="Harvests ? fruits per harvest">Fruits/year</th>
+            <th title="Expected raw sales per tree per year">Sales/year</th>
+            <th title="If every fruit is processed into its most valuable product (keeping its quality), before machine costs">Processed/year</th>
+            <th title="Sapling price ? raw sales per year">Payback (years)</th><th title="Raw sales per year ? the 25 tiles of its 5?5 area">Sales/tile/year</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
     </section>
 
     <section id="tab-assumptions" class="tab panel">
       <h2>Fertilizer assumptions</h2>
-      <p class="hint">Fertilizer I and II default to Sam's prices (40g and 70g). Fertilizer III is left out because Sam doesn't sell it, so it can't be budgeted. Set costs to what you pay.
+      <p class="hint">Fertilizer I and II cost Sam's prices (40g and 70g). Fertilizer III is left out because Sam doesn't sell it, so it can't be budgeted.
         Quality fertilizer uses the official wiki quality odds. Flash fertilizer is left out: its speed-up is random, so harvest days can't be planned, and quality fertilizer almost always earns more.</p>
       <table id="fertTable" class="data narrow">
         <thead><tr><th>Fertilizer</th><th>Effect</th><th>Cost per tile</th></tr></thead>
         <tbody></tbody>
       </table>
-      <p><button id="btnResetFert" type="button">Reset to defaults</button></p>
+
+      <h2>Produce quality odds</h2>
+      <p class="hint">Chance of each harvest quality by seed upgrade and fertilizer, from the official wiki's <a href="https://coralisland.wiki/wiki/Produce_Quality" target="_blank" rel="noopener">Produce Quality</a> page.
+        * The wiki has no fertilizer odds for Gold or Osmium seeds, so those rows are estimates: at each quality level the fertilizer removes the same share of the remaining misses as it does for Silver seeds (Fertilizer I removes about 16&ndash;45%, Fertilizer II about 20&ndash;76%, with the biggest cuts at the low qualities).</p>
+      <table id="oddsTable" class="data narrow odds"><thead></thead><tbody></tbody></table>
 
       <h2>Expected sale price multiplier</h2>
-      <p class="hint">Average price multiplier after quality odds (Basic ×1, Bronze ×1.15, Silver ×1.3, Gold ×1.5, Osmium ×2). The wiki has no fertilizer odds for Gold/Osmium seeds, so those use seed odds only.</p>
+      <p class="hint">Average price multiplier after quality odds (Basic ×1, Bronze ×1.15, Silver ×1.3, Gold ×1.5, Osmium ×2). * Estimated odds (see above).</p>
       <table id="qualityTable" class="data narrow"><thead></thead><tbody></tbody></table>
 
       <h2>About the data</h2>
@@ -209,10 +228,17 @@
       <div class="controls">
         <label>Quality <select id="procQuality"></select></label>
         <label>Sort by <select id="procSort"></select></label>
+        <label class="check" title="Show only the processing path whose final product sells for the most, for each crop and quality"><input id="procBestOnly" type="checkbox"> Most valuable path only</label>
         <div id="procSeasonFilter" class="check-filter"></div>
         <div id="procCropFilter" class="check-filter"></div>
+        <div id="procSeedlingFilter" class="check-filter"></div>
+        <div id="procTreeFilter" class="check-filter"></div>
+        <div id="procOceancropFilter" class="check-filter"></div>
+        <div id="procForageFilter" class="check-filter"></div>
+        <div id="procOceanFilter" class="check-filter"></div>
+        <div id="procAnimalFilter" class="check-filter"></div>
       </div>
-      <p class="hint">Each row is one way to process a crop. Gain compares each step with what went into it; the total compares the last product with selling the crop. Seedling fruits (fruit plants such as Banana or Lemon) are listed too, marked <em>seedling</em>.
+      <p class="hint">Each row is one way to process a crop. Gain compares each step with what went into it; the total compares the last product with selling the crop. Seedling fruits (fruit plants such as Banana or Lemon) are listed too, marked <em>seedling</em>, along with fruit-tree fruits, underwater crops, forageables, ocean finds and animal products, each with its own filter. Their product prices come from the wiki's machine tables.
         Products keep the crop's quality. Prices follow the wiki's artisan rules (Mason jar 1.5&times; + 15, Keg juice 2.2&times;, Aging barrel wine/mead 4.5&times;, kimchi 5&times;, Bee house honey 3&times;), rounded to 5.
         Fixed-price products (flour, beer, tofu, &hellip;) are scaled by the quality multiplier, which is an estimate. A Bee house turns one flower into one honey (up to 3 queued), and honey ages into mead.</p>
       <div class="table-wrap">

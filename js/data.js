@@ -19,15 +19,19 @@
   ];
 
   // Chance (%) of each produce quality [basic, bronze, silver, gold, osmium] by Ling's Lab seed
-  // upgrade and quality fertilizer (official wiki "Produce Quality"). The wiki has no
-  // fertilizer odds for gold/osmium seeds, so those fall back to the seed-only odds.
+  // upgrade and quality fertilizer (official wiki "Produce Quality"). The wiki has no fertilizer odds
+  // for gold/osmium seeds; those (listed in QUALITY_ODDS_ESTIMATED) are extrapolated from Silver seeds:
+  // for each "at least this quality" chance, the fertilizer removes the same share of the misses
+  // as it does for Silver seeds (Fertilizer I: 57/55/77/84% of misses left at bronze/silver/gold/osmium
+  // and up; Fertilizer II: 24/29/61/80%), rounded to 0.1%.
   const QUALITY_ODDS = {
     basic: { none: [95, 3, 2, 0, 0], fert1: [52.5, 25.5, 14.5, 7.5, 0], fert2: [17.5, 37.5, 28, 17, 0] },
     bronze: { none: [41.5, 35.5, 23, 0, 0], fert1: [13, 38.5, 30, 18.5, 0], fert2: [7, 20.5, 34.5, 23.5, 14.5] },
     silver: { none: [10.5, 30.5, 35.5, 23.5, 0], fert1: [6, 16.5, 36, 25.5, 16], fert2: [2.5, 9.5, 35, 33, 20] },
-    gold: { none: [0, 10, 20, 55, 15] },
-    osmium: { none: [0, 0, 5, 40, 55] },
+    gold: { none: [0, 10, 20, 55, 15], fert1: [0, 5.5, 17.4, 48.5, 28.6], fert2: [0, 2.9, 15.5, 49.6, 32] },
+    osmium: { none: [0, 0, 5, 40, 55], fert1: [0, 0, 3.8, 34, 62.2], fert2: [0, 0, 3.1, 32.9, 64] },
   };
+  const QUALITY_ODDS_ESTIMATED = { gold: ['fert1', 'fert2'], osmium: ['fert1', 'fert2'] };
 
   const SEED_UPGRADES = [
     { id: 'basic', name: 'No upgrade' },
@@ -135,6 +139,119 @@
     growth: 10, regrow: 4, yield: 2, plotTiles: 4,
   }));
 
+  // Land forageables, listed on the Processing tab only (official wiki "Forageable" list, Fandom item
+  // pages). [name, type, base sell price, seasons]. The type picks the processing below.
+  const ALL_SEASONS = 'spring,summer,fall,winter';
+  const FORAGE_ROWS = [
+    ['Canola', 'Flower', 35, 'spring'], ['Cherry', 'Fruit', 75, 'spring'], ['Coconut', 'Coconut', 45, 'spring'],
+    ['Daffodil', 'Flower', 10, 'spring'], ['Mangosteen', 'Fruit', 60, 'spring'], ['Morel', 'Mushroom', 40, 'spring'],
+    ['Shiitake', 'Mushroom', 40, 'spring'], ['Tulip', 'Flower', 10, 'spring'], ['Violet', 'Flower', 10, 'spring'],
+    ['Wasabi', 'Vegetable', 55, 'spring'],
+    ['Coral tall coconut', 'Coconut', 35, 'summer'], ['Cosmo', 'Flower', 20, 'summer'], ['Hibiscus', 'Flower', 25, 'summer'],
+    ['Larkspur', 'Flower', 20, 'summer'], ['Shallot', 'Vegetable', 30, 'summer'], ['Watercress', 'Vegetable', 50, 'summer'],
+    ['White hibiscus', 'Flower', 40, 'summer'],
+    ['Black trumpet', 'Mushroom', 40, 'fall'], ['Celery', 'Vegetable', 20, 'fall'], ['Fig', 'Fruit', 45, 'fall'],
+    ['Jepun', 'Flower', 15, 'fall'], ['Lotus', 'Flower', 30, 'fall'], ['Macapuno coconut', 'Coconut', 75, 'fall'],
+    ['Matsutake', 'Mushroom', 80, 'fall'], ['Titan arum', 'Black flower', 420, 'fall'],
+    ['Black beauty eggplant', 'Vegetable', 45, 'winter'], ['Brussel sprouts', 'Vegetable', 30, 'winter'],
+    ['Coconut de mer', 'Coconut', 150, 'winter'], ['Kale', 'Vegetable', 30, 'winter'], ['Pansy', 'Flower', 15, 'winter'],
+    ['Rafflesia', 'Black flower', 420, 'winter'], ['Rose hip', 'Fruit', 25, 'winter'], ['Tea berry', 'Fruit', 30, 'winter'],
+    ['Bamboo shoot', 'Vegetable', 35, ALL_SEASONS], ['Ginger', 'Vegetable', 45, ALL_SEASONS], ['Ginseng', 'Vegetable', 90, ALL_SEASONS],
+  ];
+  const FORAGEABLES = FORAGE_ROWS.map(([name, type, sell, seasons]) => ({
+    id: `forage-${slug(name)}`, name, type, sell, seasons: seasons.split(','), group: 'forage',
+  }));
+
+  // More processable items, listed on the Processing tab only (Fandom item pages and machine tables).
+  // Not included: dyes (the Dye-making machine was removed from the game) and Tap products (a Tap goes on a
+  // tree rather than processing an item).
+  // Available all year unless a season is given. Fruit trees (Fandom "Fruit tree"): [name, base sell price,
+  // season, sapling price]. Rank C, no watering or fertilizer, a 5x5 area each, mature after 28 days, then
+  // 3 fruits on days 5, 9, ..., 25 of their season (6 harvests) every year.
+  const FRUIT_TREES = [['Apple', 136, 'fall', 4000], ['Orange', 136, 'spring', 4000], ['Peach', 153, 'summer', 4500],
+    ['Mango', 136, 'summer', 4000], ['Durian', 155, 'spring', 4500], ['Olive', 113, 'fall', 4000], ['Almond', 144, 'winter', 4250]]
+    .map(([name, sell, season, seed]) => ({
+      id: `tree-${slug(name)}`, name, type: 'Fruit', sell, seasons: [season], group: 'tree',
+      rank: 'C', seed, growth: 28, regrow: 4, yield: 3, areaTiles: 25, harvestDays: [5, 9, 13, 17, 21, 25],
+    }));
+  // Underwater farm crops: [name, type, base sell price].
+  const OCEAN_CROPS = [['Bluecole', 'Vegetable', 420], ['Labu', 'Vegetable', 100], ['Marinip', 'Vegetable', 50],
+    ['Red reefbud', 'Vegetable', 41], ['Spring sealeaf', 'Vegetable', 140], ['Twinshade sealeaf', 'Vegetable', 157],
+    ['Pink coralcap', 'Mushroom', 65], ['Sea spud', 'Fruit', 154], ['Soka', 'Fruit', 53], ['Sproutfruit', 'Fruit', 83],
+    ['Goldglow', 'Fruit', 70], ['Bluebell blossom', 'Flower', 135], ['Helixpur blossom', 'Flower', 91],
+    ['Marinethorn blossom', 'Flower', 125], ['Petalia', 'Flower', 40]]
+    .map(([name, type, sell]) => ({ id: `ocean-crop-${slug(name)}`, name, type, sell, seasons: ALL_SEASONS.split(','), group: 'oceancrop' }));
+  // Ocean scavengeables from diving: [name, base sell price, product if not "Dried <name>"].
+  const OCEAN_FINDS = [
+    ['Amber pen shell', 20], ['Bay scallop', 30], ['Belon oyster', 20], ['Black sea urchin', 25], ['Blood clam', 15],
+    ['Blue mussel', 25], ['Blue oyster', 45], ['Calico scallop', 25], ['Cherrystone clam', 20], ['Duck mussel', 15],
+    ['Eastern oyster', 40], ['Geoduck', 50], ['Gooseneck barnacle', 40], ['Green lipped mussel', 30, 'Dried green lip mussel'],
+    ['Green sea urchin', 45], ['Heart urchin', 55], ['Horse mussel', 40], ['Jackknife clam', 20], ['King scallop', 40],
+    ['Kumamoto oyster', 35], ['Mediterranean scallop', 20], ['Olympia oyster', 55], ['Pacific oyster', 15],
+    ['Patagonian scallop', 30], ['Purple urchin', 40], ['Quahog', 35], ['Queen scallop', 40], ['Razor clam', 30],
+    ['Red sea urchin', 60], ['Sea mushroom', 40], ['Steamer clam', 15], ['Zebra mussel', 20],
+    ['Arame', 15, 'Arame chips'], ['Kombu', 35, 'Kombu chips'], ['Sea grapes', 50, 'Sea grapes chips'],
+    ['Sea lettuce', 30, 'Sea lettuce chips'], ['Seaweed', 2, 'Seaweed chips'], ['Sea salt', 20, 'Gourmet salt'],
+  ].map(([name, sell, product]) => ({
+    id: `ocean-${slug(name)}`, name, type: 'Ocean', sell, product: product || `Dried ${name.toLowerCase()}`, seasons: ALL_SEASONS.split(','), group: 'ocean',
+  }));
+  // Animal products: [name, base sell price, ...chains]; a chain is a list of [product, machine, Basic price, hours].
+  // Golden and Starlet milk/eggs make two products each. Large cara mayonnaise has no listed price; 590 follows
+  // the other large mayonnaises (2x the egg).
+  const MJ = 'Mason jar', CP = 'Cheese press', AB = 'Aging barrel', MM = 'Mayonnaise machine', LM = 'Loom', OP = 'Oil press';
+  const milk = (name, sell, butter, cheese, aged, butterH, cheeseH, agedH) => [name, sell,
+    [[butter[0], MJ, butter[1], butterH]], [[cheese[0], CP, cheese[1], cheeseH], [aged[0], AB, aged[1], agedH]]];
+  const egg = (name, sell, mayo, salted, century, saltedH, centuryH) => [name, sell,
+    [[mayo[0], MM, mayo[1], 5]], [[salted[0], MJ, salted[1], saltedH], [century[0], AB, century[1], centuryH]]];
+  const ANIMAL_ROWS = [
+    milk('Milk', 80, ['Butter', 135], ['Cheese', 160], ['Fermented cheese', 480], 5, 5, 96),
+    milk('Large milk', 113, ['Large butter', 210], ['Cheese wheel', 260], ['Fermented cheese wheel', 780], 5, 5, 96),
+    milk('Golden milk', 240, ['Butter ×2', 270], ['Cheese ×2', 320], ['Fermented cheese ×2', 960], 5, 5, 96),
+    milk('Large golden milk', 390, ['Large butter ×2', 420], ['Cheese wheel ×2', 520], ['Fermented cheese wheel ×2', 1560], 5, 5, 96),
+    milk('Small Starlet milk', 160, ['Butter ×2', 270], ['Cheese ×2', 320], ['Fermented cheese ×2', 960], 5, 5, 96),
+    milk('Large Starlet milk', 260, ['Large butter ×2', 420], ['Cheese wheel ×2', 520], ['Fermented cheese wheel ×2', 1560], 5, 5, 96),
+    milk('Goat milk', 210, ['Goat butter', 330], ['Goat cheese', 420], ['Fermented goat cheese', 1260], 5, 5, 96),
+    milk('Large goat milk', 350, ['Large goat butter', 540], ['Goat cheese wheel', 700], ['Fermented goat cheese wheel', 2100], 6, 5, 96),
+    milk('Buffalo milk', 350, ['Buffalo butter', 540], ['Buffalo cheese', 700], ['Fermented buffalo cheese', 2100], 5, 7, 48),
+    milk('Large buffalo milk', 500, ['Large buffalo butter', 765], ['Buffalo cheese wheel', 1000], ['Fermented buffalo cheese wheel', 3000], 5, 7, 48),
+    milk('Mermoo milk', 220, ['Mermoo butter', 345], ['Mermoo cheese', 440], ['Fermented mermoo cheese', 1320], 5, 7, 48),
+    milk('Large mermoo milk', 365, ['Large mermoo butter', 565], ['Mermoo cheese wheel', 730], ['Fermented mermoo cheese wheel', 2190], 5, 7, 48),
+    egg('Egg', 50, ['Mayonnaise', 100], ['Salted egg', 75], ['Century egg', 225], 5, 48),
+    egg('Large egg', 75, ['Large mayonnaise', 150], ['Large salted egg', 115], ['Large century egg', 345], 5, 48),
+    egg('Golden egg', 150, ['Mayonnaise ×2', 200], ['Salted egg ×2', 150], ['Century egg ×2', 450], 5, 48),
+    egg('Large golden egg', 225, ['Large mayonnaise ×2', 300], ['Large salted egg ×2', 230], ['Large century egg ×2', 690], 5, 48),
+    egg('Small Starlet egg', 100, ['Mayonnaise ×2', 200], ['Salted egg ×2', 150], ['Century egg ×2', 450], 5, 48),
+    egg('Large Starlet egg', 150, ['Large mayonnaise ×2', 300], ['Large salted egg ×2', 230], ['Large century egg ×2', 690], 5, 48),
+    egg('Duck egg', 100, ['Duck mayonnaise', 200], ['Salted duck egg', 150], ['Century duck egg', 450], 5, 48),
+    egg('Large duck egg', 165, ['Large duck mayonnaise', 330], ['Large salted duck egg', 250], ['Large century duck egg', 750], 5, 48),
+    egg('Quail egg', 245, ['Quail mayonnaise', 490], ['Salted quail egg', 370], ['Century quail egg', 1110], 5, 48),
+    egg('Large quail egg', 395, ['Large quail mayonnaise', 790], ['Large salted quail egg', 595], ['Large century quail egg', 1785], 5, 48),
+    egg('Ostrich egg', 280, ['Ostrich mayonnaise', 560], ['Salted ostrich egg', 420], ['Century ostrich egg', 1260], 7, 48),
+    egg('Large ostrich egg', 400, ['Large ostrich mayonnaise', 800], ['Large salted ostrich egg', 600], ['Large century ostrich egg', 1800], 7, 48),
+    egg('Cara egg', 180, ['Cara mayonnaise', 360], ['Salted cara egg', 270], ['Century cara egg', 810], 7, 48),
+    egg('Large cara egg', 295, ['Large cara mayonnaise', 590], ['Large salted cara egg', 445], ['Large century cara egg', 1335], 7, 48),
+    ['Wool', 170, [['Wool cloth', LM, 375, 12]]], ['Large wool', 285, [['Large wool cloth', LM, 625, 12]]],
+    ['Llama wool', 530, [['Llama yarn', LM, 1165, 12]]], ['Large llama wool', 885, [['Large llama yarn', LM, 1945, 12]]],
+    ['Seashroud algae', 410, [['Seashroud yarn', LM, 900, 12]]], ['Large seashroud algae', 675, [['Large seashroud yarn', LM, 1485, 12]]],
+    ['Deepvoid ink', 200, [['Black oil', OP, 440, 12]]], ['Large deepvoid ink', 330, [['Large black oil', OP, 725, 12]]],
+    ['Black truffle', 620, [['Black truffle oil', OP, 1365, 12]]], ['White truffle', 970, [['White truffle oil', OP, 2135, 12]]],
+    ['Gesha coffee bean', 430, [['Gesha coffee', 'Keg', 860, 5], ['Aged gesha coffee', AB, 1720, 48]]],
+    ['Large gesha coffee bean', 715, [['Large gesha coffee', 'Keg', 1430, 5], ['Aged large gesha coffee', AB, 2860, 48]]],
+  ];
+  // The animal each product comes from (the Processing filter lists animals; golden products come from contest winners,
+  // Starlet ones from ordinary cows and chickens).
+  const ANIMAL_OF = (name) => {
+    const n = name.toLowerCase();
+    // First match wins: goat/buffalo/mermoo milk before plain milk, duck/quail/... eggs before plain eggs.
+    const rules = [['Goat', /goat/], ['Buffalo', /buffalo/], ['Mermoo', /mermoo/], ['Cow', /milk/],
+      ['Duck', /duck/], ['Quail', /quail/], ['Ostrich', /ostrich/], ['Carapoultry', /cara egg/], ['Chicken', /egg/],
+      ['Llama', /llama/], ['Sheep', /wool/], ['Seashroud', /seashroud/], ['Inkhog', /deepvoid/], ['Pig', /truffle/], ['Luwak', /gesha/]];
+    return rules.find(([, re]) => re.test(n))[0];
+  };
+  const ANIMAL_PRODUCTS = ANIMAL_ROWS.map(([name, sell, ...chains]) => ({
+    id: `animal-${slug(name)}`, name, type: 'Animal', sell, chains, seasons: ALL_SEASONS.split(','), group: 'animal', animal: ANIMAL_OF(name),
+  }));
+
   // Sam's published stock sequence (https://coralisland.wiki/wiki/Sam%27s_General_Store).
   const SHOP_ORDER = [
     'fert:fert1', 'fert:fert2',
@@ -150,8 +267,18 @@
   // These seeds can grow in another season, but Sam sells them only in the listed season.
   const SHOP_SEED_SEASON = { 'hot-pepper': 'summer', lily: 'summer', cotton: 'winter' };
 
-  // Everything the Processing tab lists: seed crops and seedling fruits.
+  // Seed crops and seedling fruits (Compare and Processing); the Processing tab adds the other groups.
   const PROCESS_ITEMS = CROPS.concat(SEEDLING_FRUITS).sort((a, b) => a.name.localeCompare(b.name));
+  const PROCESS_GROUPS = [
+    { id: 'crop', name: 'Crops', items: CROPS },
+    { id: 'seedling', name: 'Seedling fruits', items: SEEDLING_FRUITS },
+    { id: 'tree', name: 'Fruit trees', tag: 'fruit tree', items: FRUIT_TREES },
+    { id: 'oceancrop', name: 'Ocean crops', tag: 'ocean crop', items: OCEAN_CROPS },
+    { id: 'forage', name: 'Forageables', tag: 'forageable', items: FORAGEABLES },
+    { id: 'ocean', name: 'Ocean finds', tag: 'ocean', items: OCEAN_FINDS },
+    { id: 'animal', name: 'Animal products', tag: 'animal', items: ANIMAL_PRODUCTS },
+  ];
+  const PROCESS_TAB_ITEMS = PROCESS_GROUPS.flatMap((g) => g.items).sort((a, b) => a.name.localeCompare(b.name));
 
   // Artisan processing (official Coral Island Wiki artisan pages, cross-checked with Fandom).
   // A step's price is mult x (the input's price) + add, or a fixed Basic price scaled by the
@@ -174,7 +301,12 @@
   };
   const PROCESS_BY_CROP = {
     tomato: [[JAM], [JUICE]],
-    pumpkin: [[PICKLES, KIMCHI], [JUICE]],
+    // Pumpkin and Taro root wine are 4.5x the crop, not the juice (wiki quality prices); Sweet potato wine is 4.5x the juice.
+    pumpkin: [[PICKLES, KIMCHI], [JUICE, Object.assign({}, WINE, { ofRaw: true })]],
+    'sweet-potato': [[PICKLES, KIMCHI], [JUICE, WINE]],
+    'taro-root': [[PICKLES, KIMCHI], [JUICE, Object.assign({}, WINE, { ofRaw: true })]],
+    corn: [[PICKLES, KIMCHI], [JUICE], [fixed('Corn flour', 'Mill', 50, 3)]],
+    'hot-pepper': [[PICKLES, KIMCHI], [JUICE], [fixed('Kiracha sauce', 'Mason jar', 70, 6)]],
     soybean: [[fixed('Tempeh', 'Mason jar', 55, 5)], [fixed('Tofu', 'Cheese press', 40, 5)], [fixed('Soybean flour', 'Mill', 40, 12)]],
     sugarcane: [[fixed('Cane nectar', 'Keg', 50, 12)], [fixed('Sugar', 'Mill', 45, 12)], [fixed('Syrup', 'Cheese press', 45, 5)]],
     'coffee-bean': [[fixed('Coffee', 'Keg', 90, 5), { name: 'Aged coffee', machine: 'Aging barrel', mult: 2, hours: 24 }]],
@@ -184,10 +316,64 @@
     rice: [[fixed('Sake', 'Keg', 460, 24), { name: 'Aged sake', machine: 'Aging barrel', mult: 3, hours: 72 }], [fixed('Rice flour', 'Mill', 90, 12)], [fixed('Rice vinegar', 'Mason jar', 115, 12)]],
     amaranth: [[fixed('Amaranth flour', 'Mill', 50, 12)]],
     cotton: [[fixed('Cotton cloth', 'Loom', 210, 12)]],
-    'cocoa-bean': [[fixed('Chocolate powder', 'Mill', 170, 3)]],
+    'cocoa-bean': [[fixed('Chocolate powder', 'Mill', 170, 3)],
+      [Object.assign({}, JUICE, { name: 'Cacao fruit juice' }), Object.assign({}, WINE, { name: 'Cacao fruit wine' })]],
   };
   const PROCESSING = Object.fromEntries(PROCESS_ITEMS.map((c) => [c.id, (PROCESS_BY_CROP[c.id] || PROCESS_BY_TYPE[c.type] || [])
     .map((chain) => chain.map((st) => Object.assign({}, st, { name: st.name.replace('{c}', c.name) })))]));
+
+  // Forageables (Fandom machine pages, e.g. Mason jar / Bee house / Dehydrator / Oil press tables). Kegs
+  // take no forageables except coconuts; foraged flowers make 2x honey (crop flowers 3x); Titan arum and
+  // Rafflesia make black honey, which can't be aged. Chestnut has no artisan product.
+  const COCONUT = (c, kaya) => [
+    [{ name: '{c} water', machine: 'Keg', mult: 2.2, hours: 12 }, { name: '{c} wine', machine: 'Aging barrel', mult: 4.5, hours: 96 }],
+    [{ name: '{c} milk', machine: 'Cheese press', mult: 2.2, hours: 5 }],
+    [{ name: '{c} oil', machine: 'Oil press', mult: 2.5, hours: 12 }],
+    [{ name: kaya, machine: 'Mason jar', mult: 1.5, add: 15, hours: 7 }],
+  ];
+  const FORAGE_BY_TYPE = {
+    Fruit: [[JAM]],
+    Vegetable: [[PICKLES, KIMCHI]],
+    Flower: [[{ name: '{c} honey', machine: 'Bee house', mult: 2, hours: 48, note: HONEY.note }, MEAD]],
+    'Black flower': [[fixed('{c} black honey', 'Bee house', 2500, 48)]],
+    Mushroom: [[{ name: '{c} chips', machine: 'Dehydrator', mult: 2, hours: 10 }]],
+  };
+  const FORAGE_BY_ID = {
+    'forage-coconut': COCONUT('Coconut', 'Kaya jam'),
+    'forage-coral-tall-coconut': COCONUT('Coral tall coconut', 'Coral tall kaya jam'),
+    'forage-macapuno-coconut': COCONUT('Macapuno coconut', 'Macapuno kaya jam'),
+    'forage-coconut-de-mer': COCONUT('Coconut de mer', 'De mer kaya jam'),
+    'forage-canola': FORAGE_BY_TYPE.Flower.concat([[fixed('Canola oil', 'Oil press', 75, 12)]]),
+    'forage-black-trumpet': [[fixed('Black trumpet chips', 'Dehydrator', 90, 10)]],
+    'forage-wasabi': [[Object.assign({}, PICKLES, { hours: 7 }), KIMCHI]],
+  };
+  // Underwater crops follow the crop rules (Mason jar 7h); Petalia honey is listed at 135, Bluecole kimchi at 3,187.
+  const JAM7 = Object.assign({}, JAM, { hours: 7 }), PICKLES7 = Object.assign({}, PICKLES, { hours: 7 });
+  const OCEAN_CROP_BY_TYPE = {
+    Fruit: [[JAM7], [JUICE, WINE]],
+    Vegetable: [[PICKLES7, KIMCHI], [JUICE]],
+    Mushroom: [[PICKLES7, KIMCHI], [JUICE], [{ name: 'Coral cap chips', machine: 'Dehydrator', mult: 2, hours: 10 }]],
+    Flower: [[HONEY, MEAD]],
+  };
+  Object.assign(FORAGE_BY_ID, {
+    'tree-olive': [[JAM7], [fixed('Olive oil', OP, 250, 12)]],
+    'tree-almond': [[fixed('Almond oil', OP, 315, 12)], [fixed('Almond flour', 'Mill', 290, 3)]],
+    'ocean-crop-petalia': [[fixed('Petalia honey', 'Bee house', 135, 48), MEAD]],
+    'ocean-crop-bluecole': [[PICKLES7, Object.assign({}, KIMCHI, { mult: 3187 / 645, exact: true })], [JUICE]],
+  });
+  const chainsOf = (c) => FORAGE_BY_ID[c.id]
+    || (c.group === 'forage' && FORAGE_BY_TYPE[c.type])
+    || (c.group === 'tree' && PROCESS_BY_TYPE[c.type])
+    || (c.group === 'oceancrop' && OCEAN_CROP_BY_TYPE[c.type])
+    // Dried ocean finds sell for exactly twice the raw item.
+    || (c.group === 'ocean' && [[{ name: c.product, machine: c.product === 'Gourmet salt' ? 'Mill' : 'Dehydrator', mult: 2, exact: true, hours: c.product === 'Gourmet salt' ? 3 : 10 }]])
+    || (c.chains && c.chains.map((ch) => ch.map(([name, machine, price, hours]) => fixed(name, machine, price, hours))))
+    || [];
+  for (const g of PROCESS_GROUPS.filter((x) => x.id !== 'crop' && x.id !== 'seedling')) {
+    for (const c of g.items) {
+      PROCESSING[c.id] = chainsOf(c).map((chain) => chain.map((st) => Object.assign({}, st, { name: st.name.replace('{c}', c.name) })));
+    }
+  }
 
   // Watered area excludes the sprinkler's own tile. Lumina sprinklers cover the same areas.
   const SPRINKLERS = [
@@ -197,10 +383,10 @@
   ];
 
   const DATA = {
-    SEASONS, SEASON_DAYS, RANKS, QUALITY_TIERS, QUALITY_ODDS, SEED_UPGRADES, FERTILIZERS, CROPS, SPRINKLERS, PROCESSING,
+    SEASONS, SEASON_DAYS, RANKS, QUALITY_TIERS, QUALITY_ODDS, QUALITY_ODDS_ESTIMATED, SEED_UPGRADES, FERTILIZERS, CROPS, SPRINKLERS, PROCESSING,
     CROPS_BY_ID: Object.fromEntries(CROPS.map((c) => [c.id, c])),
-    SEEDLING_FRUITS, PROCESS_ITEMS, SHOP_ORDER, SHOP_SEED_SEASON,
-    PROCESS_ITEMS_BY_ID: Object.fromEntries(PROCESS_ITEMS.map((c) => [c.id, c])),
+    SEEDLING_FRUITS, FORAGEABLES, FRUIT_TREES, PROCESS_ITEMS, PROCESS_GROUPS, PROCESS_TAB_ITEMS, SHOP_ORDER, SHOP_SEED_SEASON,
+    PROCESS_ITEMS_BY_ID: Object.fromEntries(PROCESS_TAB_ITEMS.map((c) => [c.id, c])),
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = DATA;

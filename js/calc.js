@@ -155,12 +155,13 @@
   // Crops that can be planted on the free day and still mature before the season ends.
   // Returns [{crop, r}] sorted by profit, best first (simOpts.valueBy 'processed': by processed profit).
   // Fillers are kept to that one season.
-  function fillerOptions(result, crops, simOpts) {
+  // canBuy(crop, season), if given, rules out crops whose seeds can't be bought for that planting.
+  function fillerOptions(result, crops, simOpts, canBuy) {
     const day = freeDay(result);
     if (day == null) return [];
     const at = toSeasonDay(result.seasons, day);
     return crops
-      .filter((c) => c.seasons.includes(at.season))
+      .filter((c) => c.seasons.includes(at.season) && (!canBuy || canBuy(c, at.season)))
       .map((c) => ({ crop: c, r: simulate(c, Object.assign({}, simOpts, { season: at.season, day: at.day, maxSeasons: 1 })) }))
       .filter((x) => x.r.harvestDays.length && x.r.profit > 0)
       .sort((a, b) => (simOpts.valueBy === 'processed' ? b.r.procProfit - a.r.procProfit : b.r.profit - a.r.profit));
@@ -176,7 +177,9 @@
     return (D.PROCESSING[cropId] || []).map((chain) => {
       let prev = raw;
       const steps = chain.map((st) => {
-        const price = round5(st.fixed != null ? st.fixed * mult : st.mult * prev + (st.add || 0));
+        // ofRaw: priced from the raw item rather than the previous step (e.g. Pumpkin wine is 4.5x the pumpkin).
+        const v = st.fixed != null ? st.fixed * mult : st.mult * (st.ofRaw ? raw : prev) + (st.add || 0);
+        const price = st.exact ? Math.round(v) : round5(v);
         const step = { name: st.name, machine: st.machine, note: st.note || '', price, gain: price - prev, pct: (price / prev - 1) * 100 };
         prev = price;
         return step;
