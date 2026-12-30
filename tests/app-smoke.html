@@ -831,7 +831,7 @@
         }));
       };
       check('farm map marks water and entrances', farmMap.querySelectorAll('.lay-farm-water').length === 3
-        && farmMap.querySelectorAll('.lay-farm-gate').length === 4 && $('#layFarmSize').value === '86', farmMap.getAttribute('viewBox'));
+        && farmMap.querySelectorAll('.lay-farm-gate').length === 4 && !$('#layFarmSize'), farmMap.getAttribute('viewBox'));
       check('illustrated farm border stays behind the selectable grid', farmMap.viewBox.baseVal.x === -6
         && farmMap.viewBox.baseVal.width === 98 && $('#layFarmArt').getAttribute('x') === '-6'
         && farmMap.querySelector('.lay-farm-art').nextElementSibling.id === 'layFarmBands', farmMap.getAttribute('viewBox'));
@@ -887,30 +887,12 @@
       $('#layW').value = 80; $('#layH').value = 12; fire($('#layH'), 'change');
       check('manual preview can start in a lower band to fit the farm outline',
         previewBox()?.getAttribute('x') === '0' && previewBox()?.getAttribute('y') === '29', previewBox()?.outerHTML);
-      $('#layFarmSize').value = '76'; fire($('#layFarmSize'), 'change');
-      check('a manual rectangle too wide for the current outline keeps its summary without a diagram',
+      $('#layW').value = 90; fire($('#layW'), 'change');
+      check('a manual rectangle too wide for the farm keeps its summary without a diagram',
         planLegend.hidden && !farmPlan.childElementCount && !$('#layResult .lay-map')
-        && layText().includes('crop tiles of 960 ') && layText().includes('does not fit on the current farm outline'), layText().slice(0, 250));
-      $('#layFarmSize').value = '86'; fire($('#layFarmSize'), 'change');
+        && layText().includes('crop tiles of 1,080 ') && layText().includes('does not fit on the current farm outline'), layText().slice(0, 250));
       point('pointerdown', 0, 0); point('pointerup', 9, 9);
-      $('#layFarmSize').value = '76'; fire($('#layFarmSize'), 'change');
-      check('narrower farm outline realigns the illustration and keeps an area that still fits',
-        farmMap.getAttribute('viewBox') === '-6 -6 88 71' && $('#layFarmArt').getAttribute('x') === '-16'
-        && $('#layFarmArtWest').getAttribute('x') === '-6'
-        && areaRows().length === 10, farmMap.getAttribute('viewBox'));
-      $('#layFarmSize').value = '86'; fire($('#layFarmSize'), 'change');
-      point('pointerdown', 70, 30); point('pointerup', 84, 39);
-      $('#layFarmSize').value = '76'; fire($('#layFarmSize'), 'change');
-      check('narrower farm outline clips rather than drops a partially overlapping box',
-        areaAt(0, 0) && selectedTile(75, 39) && !selectedTile(76, 39) && $('#layW').value === '76'
-        && layText().includes('crop tiles of 160 '), $('#layFarmStatus').textContent);
       $('#layFarmClear').click();
-      $('#layFarmSize').value = '86'; fire($('#layFarmSize'), 'change');
-      point('pointerdown', 76, 30); point('pointerup', 84, 39);
-      $('#layFarmSize').value = '76'; fire($('#layFarmSize'), 'change');
-      check('narrower farm outline clears an area that no longer fits', !areaRows().length
-        && /was cleared/.test($('#layFarmStatus').textContent), $('#layFarmStatus').textContent);
-      $('#layFarmSize').value = '86'; fire($('#layFarmSize'), 'change');
       // Several boxes make one irregular area; Shift-drag cuts tiles out, Undo removes the last box.
       point('pointerdown', 0, 0); point('pointerup', 19, 9);
       point('pointerdown', 0, 10); point('pointerup', 9, 19);

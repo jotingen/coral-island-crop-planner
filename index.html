@@ -263,10 +263,7 @@
           </pattern>
         </defs>
         <g class="lay-farm-art" aria-hidden="true">
-          <clipPath id="layArtWest"><rect x="-6" y="-6" width="6" height="71"/></clipPath>
-          <clipPath id="layArtEast"><rect x="0" y="-6" width="92" height="71"/></clipPath>
-          <image id="layFarmArtWest" href="img/farm-border.webp" x="-6" y="-6" width="98" height="71" preserveAspectRatio="none" clip-path="url(#layArtWest)"/>
-          <image id="layFarmArt" href="img/farm-border.webp" x="-6" y="-6" width="98" height="71" preserveAspectRatio="none" clip-path="url(#layArtEast)"/>
+          <image id="layFarmArt" href="img/farm-border.webp" x="-6" y="-6" width="98" height="71" preserveAspectRatio="none"/>
         </g>
         <g id="layFarmBands" fill="url(#layFarmTile)"></g>
         <g id="layFarmMarks"></g>
@@ -283,7 +280,6 @@
         <span id="layFarmStatus" class="hint" role="status">No area selected.</span>
         <button id="layFarmUndo" type="button" disabled title="Remove the last box drawn">Undo last box</button>
         <button id="layFarmClear" type="button" disabled>Clear selection</button>
-        <label class="field" title="Sources disagree on the farm width; the extra 10 columns would be on the left side">Farm outline <select id="layFarmSize"></select></label>
       </div>
       <div class="field-row">
         <label class="field">Width <input id="layW" type="number" min="3" max="120" value="40"></label>

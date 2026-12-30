@@ -3,8 +3,8 @@
 // gets 1-tile lanes (and edge margins) so every crop tile is within a scarecrow's reach of an empty
 // tile. That makes coverage a 1D question per block, so a plot is solved in milliseconds instead of
 // running a full optimizer. Layouts are one or two blocks, or any number of full-width bands stacked
-// along one axis (found by a bounded branch-and-bound), and scarecrows are then placed greedily on
-// empty tiles. Results are good, not guaranteed optimal.
+// along one axis (found by a bounded branch-and-bound), and scarecrows are then placed on empty
+// tiles, lined up in rows and columns where possible. Results are good, not guaranteed optimal.
 (function (root) {
   const RADIUS = { I: 1, II: 2, III: 4 };
   const span = (t) => 2 * RADIUS[t] + 1;
@@ -211,48 +211,90 @@
     return true;
   }
 
-  // Greedy scarecrow placement on empty tiles, then drop any that became redundant.
-  // Returns scarecrow tile indexes, or null if some crop tile can't be protected.
-  // `allowed` optionally limits scarecrows to tiles inside an irregular area.
+  // Scarecrow placement on empty tiles. Returns scarecrow tile indexes, or null if some crop tile
+  // can't be protected. `allowed` optionally limits scarecrows to tiles inside an irregular area.
+  // Two placements are tried: fewer scarecrows wins, then fewer distinct rows and columns.
+  // - aligned: sweeps the plot top to bottom, left to right; for the first unprotected crop tile it puts a
+  //   scarecrow as far down-right as still reaches it (on an empty tile), favouring rows and columns other
+  //   scarecrows already use, so they line up in a regular grid where the lanes allow;
+  // - greedy: repeatedly takes the spot that protects the most unprotected crop tiles.
+  // Either way, scarecrows that end up redundant are dropped.
   function scarecrows(W, H, g, sr, allowed) {
-    const need = new Int32Array(W * H); // crop tiles still unprotected
     const crops = [];
-    for (let i = 0; i < g.length; i++) if (g[i] === 1) { need[i] = 1; crops.push(i); }
+    for (let i = 0; i < g.length; i++) if (g[i] === 1) crops.push(i);
     const near = (i, fn) => {
       const x = i % W, y = (i - x) / W;
       for (let yy = Math.max(0, y - sr); yy <= Math.min(H - 1, y + sr); yy++)
         for (let xx = Math.max(0, x - sr); xx <= Math.min(W - 1, x + sr); xx++) fn(yy * W + xx);
     };
-    const spots = [];
-    for (let i = 0; i < g.length; i++) {
-      if (g[i] || (allowed && !allowed[i])) continue;
-      let any = false;
-      near(i, (j) => { if (g[j] === 1) any = true; });
-      if (any) spots.push(i);
-    }
-    let left = crops.length;
-    const chosen = [];
-    while (left > 0) {
-      let best = -1, bestN = 0;
-      for (const s of spots) {
-        let n = 0;
-        near(s, (j) => { n += need[j]; });
-        if (n > bestN) { bestN = n; best = s; }
-      }
-      if (best < 0) return null;
-      chosen.push(best);
-      near(best, (j) => { if (need[j]) { need[j] = 0; left--; } });
-    }
-    const hits = new Int32Array(W * H);
-    for (const s of chosen) near(s, (j) => { if (g[j] === 1) hits[j]++; });
-    return chosen.filter((s) => {
-      let needed = false;
-      near(s, (j) => { if (g[j] === 1 && hits[j] === 1) needed = true; });
-      if (!needed) near(s, (j) => { if (g[j] === 1) hits[j]--; });
-      return needed;
-    });
-  }
+    const free = (i) => !g[i] && (!allowed || allowed[i]);
+    const prune = (list) => {
+      const hits = new Int32Array(W * H);
+      for (const s of list) near(s, (j) => { if (g[j] === 1) hits[j]++; });
+      return list.filter((s) => {
+        let needed = false;
+        near(s, (j) => { if (g[j] === 1 && hits[j] === 1) needed = true; });
+        if (!needed) near(s, (j) => { if (g[j] === 1) hits[j]--; });
+        return needed;
+      });
+    };
 
+    const aligned = () => {
+      const need = new Uint8Array(W * H);
+      for (const i of crops) need[i] = 1;
+      const xs = new Set(), ys = new Set(), chosen = [];
+      for (const c of crops) {
+        if (!need[c]) continue;
+        const cx = c % W, cy = (c - cx) / W;
+        const tx = Math.min(W - 1, cx + sr), ty = Math.min(H - 1, cy + sr);
+        let best = -1, bestScore = Infinity;
+        near(c, (s) => {
+          if (!free(s)) return;
+          const x = s % W, y = (s - x) / W;
+          // Distance from the ideal down-right spot, less a bonus for sharing a row or column.
+          const score = Math.abs(tx - x) + Math.abs(ty - y) - (xs.has(x) ? sr : 0) - (ys.has(y) ? sr : 0);
+          if (score < bestScore) { bestScore = score; best = s; }
+        });
+        if (best < 0) return null;
+        chosen.push(best);
+        xs.add(best % W); ys.add(Math.floor(best / W));
+        near(best, (j) => { need[j] = 0; });
+      }
+      return prune(chosen);
+    };
+
+    const greedy = () => {
+      const need = new Int32Array(W * H);
+      for (const i of crops) need[i] = 1;
+      const spots = [];
+      for (let i = 0; i < g.length; i++) {
+        if (!free(i)) continue;
+        let any = false;
+        near(i, (j) => { if (g[j] === 1) any = true; });
+        if (any) spots.push(i);
+      }
+      let left = crops.length;
+      const chosen = [];
+      while (left > 0) {
+        let best = -1, bestN = 0;
+        for (const s of spots) {
+          let n = 0;
+          near(s, (j) => { n += need[j]; });
+          if (n > bestN) { bestN = n; best = s; }
+        }
+        if (best < 0) return null;
+        chosen.push(best);
+        near(best, (j) => { if (need[j]) { need[j] = 0; left--; } });
+      }
+      return prune(chosen);
+    };
+
+    const a = aligned();
+    if (!a) return null;
+    const b = greedy();
+    const lines = (list) => new Set(list.map((s) => s % W)).size + new Set(list.map((s) => Math.floor(s / W))).size;
+    return b && (b.length < a.length || (b.length === a.length && lines(b) < lines(a))) ? b : a;
+  }
   const transpose = (blocks) => blocks.map((b) => ({ type: b.type, xs: b.ys, ys: b.xs }));
 
   // opts: { types: ['II','III'], scarecrow: 11, minSprinklers: 22, maxGroups, maxChecks: 60 }

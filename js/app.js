@@ -3010,30 +3010,24 @@
   // ---------- Field layout ----------
 
   const LAYOUT_KEY = `${KEY_PREFIX}.layout`;
-  // Two community measurements of the L-shaped farm agree on heights and the
-  // 51-wide bottom band; the Steam hoe count is 10 columns wider, which only
-  // fits on the left (its lower-left pond cutout is 35 wide instead of 25).
-  // The Steam guide's heights (41 left, 59 total, 30 right) fix the bands at
-  // 29/12/18 rows, so its widths give 4,212 tiles (+1 odd corner tile = 4,213).
-  // Its stated total of 4,293 doesn't match its own measurements, so treat the
-  // 86-wide outline as an upper estimate.
-  // Marks sit just outside the field: [x, y, w, h] in tiles, using the 76-wide map.
+  // The farm outline follows the Steam guide's hoe count (86 wide). Its heights (41 left, 59 total,
+  // 30 right) fix the bands at 29/12/18 rows, so its widths give 4,212 tiles (+1 odd corner tile).
+  // Its stated total of 4,293 doesn't match its own measurements, so treat it as an upper estimate.
+  // Marks sit just outside the field: [x, y, w, h] in tiles, measured from the 76-wide community map
+  // and shifted 10 columns right (the Steam guide's extra columns are on the left).
   const FARM_WATER = [[2, -1, 11, 1], [68, 18, 1, 4], [6, 41, 11, 1]];
   // Community maps mark the south gate 5 wide (bottom-band columns 39-43 of 51), but in game
   // a 2-wide path centres on it, so it is an even 4; the minimap puts it right of that marker.
   const FARM_GATES = [[39, -1, 5, 1], [-1, 7, 1, 3], [68, 3, 1, 5], [64, 59, 4, 1]];
-  const FARM_SIZES = {
-    86: { extra: 10, label: 'Steam guide hoe count (86 wide, upper estimate)' },
-    76: { extra: 0, label: 'Community tile map (76 wide)' },
-  };
+  const FARM_EXTRA = 10;
+  const FARM_W = 76 + FARM_EXTRA;
   const FARM_H = 59;
   const FARM_FRAME = 6;
-  let farmSize = 86;
   let layoutRes = null;
   let layoutAreas = []; // boxes drawn on the farm map: { x, y, w, h, cut }
 
-  function farmBands(size = farmSize) {
-    const e = FARM_SIZES[size].extra;
+  function farmBands() {
+    const e = FARM_EXTRA;
     return [
       { x: 0, y: 0, w: 68 + e, h: 29 },
       { x: 0, y: 29, w: 76 + e, h: 12 },
@@ -3041,8 +3035,8 @@
     ];
   }
 
-  function farmMarks(list, size = farmSize) {
-    const e = FARM_SIZES[size].extra;
+  function farmMarks(list) {
+    const e = FARM_EXTRA;
     return list.map(([x, y, w, h]) => ({ x: x < 0 ? x : x + e, y, w, h }));
   }
 
@@ -3170,27 +3164,18 @@
     const areaLayer = $('#layFarmArea');
     const width = $('#layW');
     const height = $('#layH');
-    const sizeSelect = $('#layFarmSize');
     let drag = null;
-    sizeSelect.innerHTML = Object.entries(FARM_SIZES).map(([v, s]) => {
-      const tiles = farmBands(Number(v)).reduce((n, b) => n + b.w * b.h, 0);
-      return `<option value="${v}">${s.label}: ${tiles.toLocaleString()} tiles</option>`;
-    }).join('');
 
     function drawFarm() {
-      const { extra } = FARM_SIZES[farmSize];
-      const W = 76 + extra;
+      const W = FARM_W;
       const mapWidth = W + 2 * FARM_FRAME, mapHeight = FARM_H + 2 * FARM_FRAME;
       const rects = (list, cls) => list.map(({ x, y, w, h }) =>
         `<rect${cls ? ` class="${cls}"` : ''} x="${x}" y="${y}" width="${w}" height="${h}"><title>${cls === 'lay-farm-water' ? 'Water' : cls ? 'Entrance' : ''}</title></rect>`).join('');
       map.setAttribute('viewBox', `${-FARM_FRAME} ${-FARM_FRAME} ${mapWidth} ${mapHeight}`);
-      // The border art is painted for the 86-wide farm; narrower farms keep its west edge and shift the rest left.
-      $('#layFarmArt').setAttribute('x', -FARM_FRAME - (10 - extra));
       $('#layFarmBands').innerHTML = farmBands().map(({ x, y, w, h }) =>
         `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('');
       $('#layFarmMarks').innerHTML = rects(farmMarks(FARM_WATER), 'lay-farm-water') + rects(farmMarks(FARM_GATES), 'lay-farm-gate');
       $('#layFarmInstructions').textContent = `Drag across the ${W}\u00d759 farm tile map to add boxes, or Shift-drag to cut tiles out. Only farm tiles inside each box count. To preview a rectangle instead, enter Width and Height below. Blue edges are water; brown edges are entrances.`;
-      sizeSelect.value = String(farmSize);
     }
 
     function showArea(box, cut = false) {
@@ -3235,7 +3220,6 @@
       saved.types = [...document.querySelectorAll('#layTypes input:checked')].map((i) => i.value);
       saved.preferFewer = $('#layPreferFewer').checked;
       saved.areas = layoutAreas;
-      saved.farmSize = farmSize;
       try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(saved)); } catch (err) { /* ignore */ }
     }
 
@@ -3245,7 +3229,6 @@
         for (const id of ids) if (saved[id] != null) $(`#${id}`).value = saved[id];
         $('#layPreferFewer').checked = saved.preferFewer === true;
         if (Array.isArray(saved.types)) document.querySelectorAll('#layTypes input').forEach((i) => { i.checked = saved.types.includes(i.value); });
-        if (FARM_SIZES[saved.farmSize]) farmSize = Number(saved.farmSize);
         const boxes = Array.isArray(saved.areas) ? saved.areas : saved.area ? [saved.area] : [];
         if (boxes.length && boxes.every((b) => b && [b.x, b.y, b.w, b.h].every(Number.isSafeInteger) && b.w > 0 && b.h > 0)) {
           const m = CILayout.areaMask(boxes.flatMap(farmBoxParts));
@@ -3258,23 +3241,10 @@
     drawFarm();
     showSelection();
 
-    sizeSelect.addEventListener('change', () => {
-      if (!FARM_SIZES[sizeSelect.value]) return;
-      farmSize = Number(sizeSelect.value);
-      drawFarm();
-      const hadSelection = layoutAreas.length > 0;
-      layoutAreas = layoutAreas.filter((b) => farmBoxParts(b).length > 0);
-      if (!layoutAreas.some((b) => !b.cut)) layoutAreas = [];
-      showSelection(hadSelection && !layoutAreas.length
-        ? 'No selected boxes overlap this farm outline, so the selection was cleared.' : undefined, true);
-      renderLayout();
-      saveLayout();
-    });
-
     function mapTile(e) {
       const bounds = map.getBoundingClientRect();
       const view = map.viewBox.baseVal;
-      const W = 76 + FARM_SIZES[farmSize].extra;
+      const W = FARM_W;
       return {
         x: Math.min(W, Math.max(-1, Math.floor(view.x + view.width * (e.clientX - bounds.left) / bounds.width))),
         y: Math.min(FARM_H, Math.max(-1, Math.floor(view.y + view.height * (e.clientY - bounds.top) / bounds.height))),
