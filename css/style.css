@@ -66,6 +66,7 @@ h2 { font-size: 16px; margin: 18px 0 6px; }
 .hint { color: var(--muted); font-size: 13px; }
 
 .table-wrap { overflow-x: auto; }
+#cropDataScroll { max-height: 55vh; }
 table.data { border-collapse: collapse; width: 100%; }
 table.data.narrow { width: auto; }
 table.data th, table.data td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
@@ -77,7 +78,6 @@ table.data th.sorted-desc::after { content: " \25BC"; }
 table.data tbody tr:hover { background: #f6fbfa; }
 table.data tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
 tr.locked { color: #9aaeae; }
-tr.tree-now td { background: rgba(46, 160, 140, 0.12); }
 td.neg { color: #c0392b; }
 td.pos { color: #1e8449; }
 table.data td.left { text-align: left; }
@@ -392,12 +392,12 @@ details.guide > summary:hover { background: #e3f3ee; }
   table.data:not(.table-wrap > table) { display: block; overflow-x: auto; max-width: 100%; }
   table.data:not(.shop-table) tr > :first-child { position: sticky; left: 0; z-index: 1; background: #fff; }
   table.data:not(.shop-table) thead tr > :first-child { background: #eef7f5; z-index: 2; }
-  #compareTable td:first-child, #procTable td:first-child { white-space: normal; min-width: 7em; }
+  #procTable td:first-child { white-space: normal; min-width: 7em; }
   .farm-costs th:first-child { white-space: normal; min-width: 120px; max-width: 150px; }
   .shop .guide-grid, .guide-grid { grid-template-columns: minmax(0, 1fr); }
   .map-bar { gap: 4px; }
   .map-bar .hint { flex-basis: 100%; margin-left: 0; }
-  #tab-process .controls > *, #tab-compare .controls > *, #fruitPlan .controls > label { min-width: 0; max-width: 100%; }
+  #tab-process .controls > *, #fruitPlan .controls > label { min-width: 0; max-width: 100%; }
   #tab-process .controls > label:first-child { flex-basis: 100%; }
   #tab-process #procFind { width: 100%; }
   .check-filter { margin-right: 0; }

@@ -264,6 +264,7 @@
     ...'banana plum rambutan dragonfruit jackfruit papaya lemon pear cocoa-bean snake-fruit avocado lychee'
       .split(' ').map((id) => `seedling:${id}`),
   ];
+
   // These seeds can grow in another season, but Sam sells them only in the listed season.
   const SHOP_SEED_SEASON = { 'hot-pepper': 'summer', lily: 'summer', cotton: 'winter' };
 
@@ -279,6 +280,49 @@
     { id: 'animal', name: 'Animal products', tag: 'animal', items: ANIMAL_PRODUCTS },
   ];
   const PROCESS_TAB_ITEMS = PROCESS_GROUPS.flatMap((g) => g.items).sort((a, b) => a.name.localeCompare(b.name));
+
+  // Coral Island 1.4 chest order: displayKey ascending, then base item ID descending.
+  // None of these inputs uses the custom priorities in DA_ItemStorageSubsystemConfig.
+  const CHEST_ITEM_ORDER = [
+    // AnimalProduct
+    'animal-large-quail-egg animal-quail-egg animal-large-gesha-coffee-bean animal-large-llama-wool animal-large-wool',
+    'animal-gesha-coffee-bean animal-llama-wool animal-wool animal-small-starlet-egg animal-large-starlet-milk',
+    'animal-large-starlet-egg animal-small-starlet-milk animal-large-buffalo-milk animal-buffalo-milk',
+    'animal-large-ostrich-egg animal-ostrich-egg animal-large-seashroud-algae animal-seashroud-algae',
+    'animal-large-deepvoid-ink animal-deepvoid-ink animal-large-mermoo-milk animal-mermoo-milk animal-large-cara-egg',
+    'animal-cara-egg animal-golden-milk animal-golden-egg animal-large-golden-milk animal-large-golden-egg',
+    'animal-white-truffle animal-large-goat-milk animal-large-milk animal-large-duck-egg animal-large-egg',
+    'animal-goat-milk animal-milk animal-duck-egg animal-egg animal-black-truffle',
+    // Flower
+    'fairy-rose orchid cactus-flower blue-dahlia iris lily rose sunflower gardenia ocean-crop-petalia',
+    'ocean-crop-marinethorn-blossom ocean-crop-helixpur-blossom ocean-crop-bluebell-blossom poppy snowdrop daisy peony',
+    // Fruit
+    'snake-fruit avocado watermelon pear lemon tree-olive tree-apple pumpkin cranberry grape papaya dragonfruit jackfruit',
+    'tree-peach tree-mango starfruit blackberry pineapple tomato melon blueberry ocean-crop-sea-spud ocean-crop-soka',
+    'ocean-crop-goldglow ocean-crop-sproutfruit rambutan banana lychee plum tree-orange tree-durian strawberry',
+    // Grain, Herb, Herbs, Mushroom, Resource
+    'tree-almond cocoa-bean amaranth barley rice coffee-bean wheat soybean',
+    'tea-leaf forage-ginger',
+    'forage-matsutake forage-black-trumpet forage-shiitake forage-morel ocean-crop-pink-coralcap',
+    'cotton',
+    // Scavengeable
+    'forage-rose-hip forage-tea-berry forage-coconut-de-mer forage-rafflesia forage-pansy forage-kale',
+    'forage-brussel-sprouts forage-black-beauty-eggplant forage-ginseng forage-macapuno-coconut forage-jepun',
+    'forage-titan-arum forage-fig forage-lotus forage-celery forage-coral-tall-coconut forage-coconut',
+    'forage-white-hibiscus forage-hibiscus forage-larkspur forage-cosmo forage-shallot forage-watercress',
+    'forage-mangosteen forage-cherry forage-daffodil forage-violet forage-tulip forage-wasabi forage-canola forage-bamboo-shoot',
+    'ocean-gooseneck-barnacle ocean-heart-urchin ocean-red-sea-urchin ocean-sea-grapes ocean-king-scallop',
+    'ocean-queen-scallop ocean-olympia-oyster ocean-horse-mussel ocean-geoduck ocean-quahog ocean-green-sea-urchin',
+    'ocean-sea-lettuce ocean-kombu ocean-patagonian-scallop ocean-bay-scallop ocean-kumamoto-oyster ocean-blue-oyster',
+    'ocean-green-lipped-mussel ocean-razor-clam ocean-purple-urchin ocean-belon-oyster ocean-eastern-oyster',
+    'ocean-zebra-mussel ocean-amber-pen-shell ocean-cherrystone-clam ocean-arame ocean-mediterranean-scallop',
+    'ocean-duck-mussel ocean-jackknife-clam ocean-steamer-clam ocean-sea-salt ocean-pacific-oyster ocean-blood-clam',
+    'ocean-calico-scallop ocean-blue-mussel ocean-sea-mushroom ocean-seaweed ocean-black-sea-urchin',
+    // Vegetables
+    'garlic sweet-potato taro-root eggplant bok-choy beet artichoke basil okra bell-pepper red-cabbage corn hot-pepper',
+    'ocean-crop-bluecole ocean-crop-twinshade-sealeaf ocean-crop-spring-sealeaf ocean-crop-red-reefbud ocean-crop-marinip',
+    'ocean-crop-labu lettuce chard cucumber sugarcane peas cauliflower turnip carrot radish potato',
+  ].join(' ').split(' ');
 
   // Artisan processing (official Coral Island Wiki artisan pages, cross-checked with Fandom).
   // A step's price is mult x (the input's price) + add, or a fixed Basic price scaled by the
@@ -385,7 +429,7 @@
   const DATA = {
     SEASONS, SEASON_DAYS, RANKS, QUALITY_TIERS, QUALITY_ODDS, QUALITY_ODDS_ESTIMATED, SEED_UPGRADES, FERTILIZERS, CROPS, SPRINKLERS, PROCESSING,
     CROPS_BY_ID: Object.fromEntries(CROPS.map((c) => [c.id, c])),
-    SEEDLING_FRUITS, FORAGEABLES, FRUIT_TREES, PROCESS_ITEMS, PROCESS_GROUPS, PROCESS_TAB_ITEMS, SHOP_ORDER, SHOP_SEED_SEASON,
+    SEEDLING_FRUITS, FORAGEABLES, FRUIT_TREES, PROCESS_ITEMS, PROCESS_GROUPS, PROCESS_TAB_ITEMS, SHOP_ORDER, CHEST_ITEM_ORDER, SHOP_SEED_SEASON,
     PROCESS_ITEMS_BY_ID: Object.fromEntries(PROCESS_TAB_ITEMS.map((c) => [c.id, c])),
   };
 

@@ -47,6 +47,9 @@
       check('cauliflower pickles>kimchi 280>1400', cauli[0].steps.map((s) => s.price).join('>') === '280>1400' && cauli[0].steps[1].gain === 1120, JSON.stringify(cauli[0].steps));
       check('tomato has no wine', !C.processChains('tomato', 1).some((ch) => ch.steps.length > 1), '');
       check('every crop has a processing option', D.CROPS.every((c) => C.processChains(c.id, 1).length), D.CROPS.filter((c) => !C.processChains(c.id, 1).length).map((c) => c.id).join());
+      const chestItems = new Set(D.CHEST_ITEM_ORDER);
+      check('chest order maps each Processing input once', chestItems.size === D.CHEST_ITEM_ORDER.length
+        && chestItems.size === D.PROCESS_TAB_ITEMS.length && D.PROCESS_TAB_ITEMS.every((c) => chestItems.has(c.id)), 'Missing, duplicate, or extra item IDs');
       const prices = (id, mult) => C.processChains(id, mult).map((ch) => ch.steps.map((st) => st.price).join('>')).join('|');
       check('seedling fruits are processed but not farm crops', D.SEEDLING_FRUITS.length === 12 && D.SEEDLING_FRUITS.every((c) => !D.CROPS_BY_ID[c.id] && C.processChains(c.id, 1).length), '');
       check('banana osmium jam/juice>wine', prices('banana', 2) === '165|220>990', prices('banana', 2));

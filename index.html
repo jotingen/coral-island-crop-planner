@@ -47,8 +47,8 @@
       <span class="panel-title">Game</span>
       <label class="field">Town rank <select id="setRank"></select></label>
       <label class="field">Seed upgrade (Ling's Lab) <select id="setSeedUpgrade"></select></label>
-      <label class="field" title="Ling's Lab upgrade for fruit plant seedlings, used for the seedling plots and seedling fruits in Compare crops">Seedling upgrade <select id="setSeedlingUpgrade"></select></label>
-      <label class="field" title="Ling's Lab upgrade for fruit tree saplings, used for the fruit trees in Compare crops">Sapling upgrade <select id="setSaplingUpgrade"></select></label>
+      <label class="field" title="Ling's Lab upgrade for fruit plant seedlings, used for the seedling plots">Seedling upgrade <select id="setSeedlingUpgrade"></select></label>
+      <label class="field" title="Ling's Lab upgrade for fruit tree saplings, used for the fruit trees on the Data tab">Sapling upgrade <select id="setSaplingUpgrade"></select></label>
       <label class="field" title="How many times a day you load each artisan machine, for the processing stations count. A job finishing between loads waits for the next one">Machine loads/day <input id="setRefills" type="number" min="1" max="24" step="1"></label>
       <div class="checks">
         <label class="check" title="Single-harvest crops are replanted on harvest day while they can still mature"><input id="setReplant" type="checkbox"> Replant after harvest</label>
@@ -61,9 +61,8 @@
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" data-tab="layout" title="Step 1: fit sprinklers into your field">Field layout</button>
     <button type="button" role="tab" data-tab="farm" title="Step 2: plan crops, buy seeds, plant and harvest">My farm</button>
-    <button type="button" role="tab" data-tab="compare" title="Look up: crops and fruit trees side by side">Compare crops</button>
-    <button type="button" role="tab" data-tab="process" title="Look up: what to make from each harvest">Processing</button>
-    <button type="button" role="tab" data-tab="assumptions" title="Look up: fertilizer, quality odds and data sources">Fertilizer &amp; data</button>
+   <button type="button" role="tab" data-tab="process" title="Look up: what to make from each harvest">Processing</button>
+    <button type="button" role="tab" data-tab="assumptions" title="Look up: crop stats, fruit trees, fertilizer and quality odds">Data</button>
   </nav>
 
   <main>
@@ -180,37 +179,18 @@
       </details>
     </section>
 
-    <section id="tab-compare" class="tab panel">
-      <div class="controls">
-        <label>Season <select id="cmpSeason"></select></label>
-        <label>Plant on day <input id="cmpDay" type="number" min="1" max="28"></label>
-        <label>Tiles <input id="cmpTiles" type="number" min="1" step="1"></label>
-        <label>Fertilizer <select id="cmpFert"></select></label>
-        <label><input id="cmpShowLocked" type="checkbox"> Show crops above my rank</label>
-      </div>
-      <div class="table-wrap">
-        <table id="compareTable" class="data">
-          <thead><tr>
-            <th data-sort="name">Crop</th>
-            <th data-sort="rank">Rank</th>
-            <th data-sort="growth" title="Days to first harvest">Grow</th>
-            <th data-sort="regrow">Regrow</th>
-            <th data-sort="harvests">Harvests</th>
-            <th data-sort="firstHarvest">First harvest</th>
-            <th data-sort="seeds" title="Seeds bought per tile">Seeds/tile</th>
-            <th data-sort="cost">Cost</th>
-            <th data-sort="revenue">Revenue</th>
-            <th data-sort="profit" title="Selling everything raw">Profit</th>
-            <th data-sort="procProfit" title="If every harvested item is processed into its most valuable product (keeping its quality, as on the Processing tab), minus seeds and fertilizer. Machines, their running costs and processing time aren't counted">Processed profit</th>
-            <th data-sort="profitPerDay" title="Profit per tile per day, from planting day to end of the crop's season(s)">Profit/tile/day</th>
-            <th data-sort="procProfitPerDay" title="Processed profit per tile per day, from planting day to end of the crop's season(s)">Processed/tile/day</th>
-          </tr></thead>
+    <section id="tab-assumptions" class="tab panel">
+      <h2 id="cropDataHeading">Crop reference</h2>
+      <p class="hint">Base values for land crops, fruit plants and fruit trees, independent of your farm settings. Planting price is for one seed, seedling or sapling; sell price is for one Basic-quality item. Fruit trees mature after the listed growth time and bear fruit only in their listed season.</p>
+      <div id="cropDataScroll" class="table-wrap" role="region" aria-labelledby="cropDataHeading" tabindex="0">
+        <table id="cropDataTable" class="data">
+          <thead><tr><th scope="col">Crop</th><th scope="col">Seasons</th><th scope="col">Rank</th><th scope="col">Grow (days)</th><th scope="col">Regrow (days)</th><th scope="col">Items/harvest</th><th scope="col">Planting price</th><th scope="col">Basic sell price</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
-      <p class="hint">Revenue uses the expected sale price for your seed upgrade and fertilizer quality odds. Multi-season crops (e.g. Hot pepper) keep producing into the next season. Seedling fruits take a 2×2 plot per plant and give 2 fruits per harvest; their money columns are per tile so they compare with the other crops.</p>
-      <h3>Fruit trees</h3>
-      <p class="hint">Fruit trees are permanent, so they're compared per year. Each takes a 5×5 area, needs no watering or fertilizer, matures 28 days after planting (plant by day 1 of the season before its own to get its first season in full), then gives 3 fruits on days 5, 9, 13, 17, 21 and 25 of its season, every year. Quality uses the Sapling upgrade setting. Trees in the selected season are highlighted.</p>
+
+      <h2>Fruit trees per year</h2>
+      <p class="hint">Fruit trees are permanent, so they're compared per year. Each takes a 5×5 area, needs no watering or fertilizer, matures 28 days after planting (plant by day 1 of the season before its own to get its first season in full), then gives 3 fruits on days 5, 9, 13, 17, 21 and 25 of its season, every year. Quality uses your Sapling upgrade and Quality Crop settings; trees above your town rank are dimmed. Fruit trees aren't planned on the farm.</p>
       <div class="table-wrap">
         <table id="treeTable" class="data">
           <thead><tr>
@@ -222,10 +202,8 @@
           <tbody></tbody>
         </table>
       </div>
-    </section>
 
-    <section id="tab-assumptions" class="tab panel">
-      <h2>Fertilizer assumptions</h2>
+      <h2>Fertilizer</h2>
       <p class="hint">Fertilizer I and II cost Sam's prices (40g and 70g). Fertilizer III is left out because Sam doesn't sell it, so it can't be budgeted.
         Quality fertilizer uses the official wiki quality odds. Flash fertilizer is left out: its speed-up is random, so harvest days can't be planned, and quality fertilizer almost always earns more.</p>
       <table id="fertTable" class="data narrow">
@@ -244,7 +222,7 @@
 
       <h2>About the data</h2>
       <p class="hint">Crop data is for Coral Island 1.4. It was cross-checked against the official Coral Island Wiki, the Fandom wiki, Bloxodes and gemelog, and the 1.1–1.4 patch notes list no crop stat changes.
-        Seedling fruits and fruit trees are compared on Compare crops; they, ocean crops, forageables, ocean finds and animal products are all on Processing. Seasons are 28 days; a crop must be ready by day 28 of its last season.</p>
+        Seedling fruits, fruit trees, ocean crops, forageables, ocean finds and animal products are all on Processing. Seasons are 28 days; a crop must be ready by day 28 of its last season.</p>
     </section>
     <section id="tab-process" class="tab panel">
       <h2>Processing values</h2>
@@ -252,7 +230,8 @@
         <label title="Show items whose name or products contain this text, ignoring the filters. Crop names on the other tabs link here">Find <input id="procFind" type="search" placeholder="e.g. Tomato or wine" autocomplete="off"></label>
         <label>Quality <select id="procQuality"></select></label>
         <label>Sort by <select id="procSort"></select></label>
-        <label class="check" title="Show only the processing path whose final product sells for the most, for each crop and quality"><input id="procBestOnly" type="checkbox"> Most valuable path only</label>
+        <label class="check" title="Show only the matching processing path whose final product sells for the most, for each crop and quality"><input id="procBestOnly" type="checkbox"> Most valuable path only</label>
+        <div id="procMachineFilter" class="check-filter"></div>
         <div id="procSeasonFilter" class="check-filter"></div>
         <div id="procCropFilter" class="check-filter"></div>
         <div id="procSeedlingFilter" class="check-filter"></div>
@@ -263,7 +242,7 @@
         <div id="procAnimalFilter" class="check-filter"></div>
       </div>
       <p id="procFindNote" class="hint" hidden></p>
-      <p class="hint">Each row is one way to process a crop. Gain compares each step with what went into it; the total compares the last product with selling the crop. Seedling fruits (fruit plants such as Banana or Lemon) are listed too, marked <em>seedling</em>, along with fruit-tree fruits, underwater crops, forageables, ocean finds and animal products, each with its own filter. Their product prices come from the wiki's machine tables.
+      <p class="hint">Each row is one way to process a crop. Machines shows full paths that use any checked machine. Gain compares each step with what went into it; the total compares the last product with selling the crop. Seedling fruits (fruit plants such as Banana or Lemon) are listed too, marked <em>seedling</em>, along with fruit-tree fruits, underwater crops, forageables, ocean finds and animal products, each with its own filter. Their product prices come from the wiki's machine tables.
         Products keep the crop's quality. Prices follow the wiki's artisan rules (Mason jar 1.5&times; + 15, Keg juice 2.2&times;, Aging barrel wine/mead 4.5&times;, kimchi 5&times;, Bee house honey 3&times;), rounded to 5.
         Fixed-price products (flour, beer, tofu, &hellip;) are scaled by the quality multiplier, which is an estimate. A Bee house turns one flower into one honey (up to 3 queued), and honey ages into mead.</p>
       <div class="table-wrap">

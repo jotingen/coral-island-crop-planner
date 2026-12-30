@@ -33,22 +33,11 @@
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const SEASON_ABBR = { spring: 'Sp', summer: 'Su', fall: 'Fa', winter: 'Wi' };
 
-  // Sort keys for the Compare table.
-  const SORTERS = {
-    name: (x) => x.crop.name,
-    rank: (x) => D.RANKS.indexOf(x.crop.rank),
-    growth: (x) => x.r.growth,
-    regrow: (x) => x.r.regrow,
-    harvests: (x) => x.r.harvestDays.length,
-    firstHarvest: (x) => (x.r.harvestDays.length ? x.r.harvestDays[0] : Infinity),
-    seeds: (x) => x.r.seedsBought,
-    cost: (x) => x.r.cost,
-    revenue: (x) => x.r.revenue,
-    profit: (x) => x.r.profit,
-    procProfit: (x) => x.r.procProfit,
-    procProfitPerDay: (x) => x.r.procProfitPerDay,
-    profitPerDay: (x) => x.r.profitPerDay,
-  };
+  const PROCESS_SORTS = [
+    ['name', 'Crop name'], ['pct', 'Best % gain'], ['gold', 'Most gold gained'], ['chest', 'Chest Auto-sort'],
+  ];
+  const PROCESS_MACHINE_ENTRIES = [...new Set(Object.values(D.PROCESSING).flat(2).map((st) => st.machine))]
+    .sort((a, b) => a.localeCompare(b)).map((name) => [name, name]);
 
   // ---------- State ----------
 
@@ -58,8 +47,7 @@
       version: STATE_VERSION,
       name: 'My farm',
       settings: { rank: 'B', seedUpgrade: 'silver', seedlingUpgrade: 'bronze', saplingUpgrade: 'basic', replant: true, reapplyFertilizer: true, qualitySkill: false, refills: 1 },
-      compare: { season: 'spring', day: 1, tiles: 1, fertilizer: 'none', showLocked: true, sortKey: 'profitPerDay', sortDir: -1 },
-      process: { quality: 'all', sort: 'pct', bestOnly: false, hideSeasons: [], hideCrops: [] },
+      process: { quality: 'all', sort: 'pct', bestOnly: false, hideSeasons: [], hideCrops: [], hideMachines: [] },
       farm: { groups: [defaultGroup('III', 5, 3)], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), fruit: defaultFruit(), view: 'spring', mapMode: 'bulk', mapDay: 1, mapRest: false, guideMode: 'bulk' },
     };
     syncGrid(s.farm);
@@ -184,21 +172,13 @@
     for (const k of ['replant', 'reapplyFertilizer', 'qualitySkill']) if (typeof rs[k] === 'boolean') s.settings[k] = rs[k];
     s.settings.refills = clampInt(rs.refills, 1, 24, 1);
 
-    const rc = raw.compare || {};
-    if (D.SEASONS.includes(rc.season)) s.compare.season = rc.season;
-    s.compare.day = clampInt(rc.day, 1, D.SEASON_DAYS, 1);
-    s.compare.tiles = clampInt(rc.tiles, 1, 100000, 1);
-    if (D.FERTILIZERS.some((f) => f.id === rc.fertilizer)) s.compare.fertilizer = rc.fertilizer;
-    if (typeof rc.showLocked === 'boolean') s.compare.showLocked = rc.showLocked;
-    if (typeof rc.sortKey === 'string' && SORTERS[rc.sortKey]) s.compare.sortKey = rc.sortKey;
-    if (rc.sortDir === 1 || rc.sortDir === -1) s.compare.sortDir = rc.sortDir;
-
     const rp = raw.process || {};
     if (rp.quality === 'all' || D.QUALITY_TIERS.some((q) => q.id === rp.quality)) s.process.quality = rp.quality;
-    if (['name', 'pct', 'gold'].includes(rp.sort)) s.process.sort = rp.sort;
+    if (PROCESS_SORTS.some(([key]) => key === rp.sort)) s.process.sort = rp.sort;
     s.process.bestOnly = rp.bestOnly === true;
     if (Array.isArray(rp.hideSeasons)) s.process.hideSeasons = rp.hideSeasons.filter((x) => D.SEASONS.includes(x));
     if (Array.isArray(rp.hideCrops)) s.process.hideCrops = rp.hideCrops.filter((x) => D.PROCESS_ITEMS_BY_ID[x]);
+    if (Array.isArray(rp.hideMachines)) s.process.hideMachines = rp.hideMachines.filter((x) => PROCESS_MACHINE_ENTRIES.some(([name]) => name === x));
 
     // Fertilizer costs are Sam's fixed prices; costs stored by older saves are ignored.
     const rfarm = raw.farm || {};
@@ -366,17 +346,6 @@
     return { id: base.id, name: base.name, kind: base.kind, cost: base.cost };
   }
 
-  function simulate(crop, season, day, tiles, fertId) {
-    return C.simulate(crop, {
-      season, day, tiles,
-      fertilizer: fertilizer(fertId),
-      seedUpgrade: crop.seedling ? state.settings.seedlingUpgrade : state.settings.seedUpgrade,
-      replant: state.settings.replant,
-      reapplyFertilizer: state.settings.reapplyFertilizer,
-      qualitySkill: state.settings.qualitySkill,
-    });
-  }
-
   const options = (items, selected) => items.map(([v, label]) => `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(label)}</option>`).join('');
   const seasonOptions = (sel) => options(D.SEASONS.map((s) => [s, cap(s)]), sel);
   const fertOptions = (sel, sfh = false, best = false) => options(
@@ -457,60 +426,9 @@
     $('#farmName').addEventListener('change', (e) => { state.name = e.target.value.trim().slice(0, 60) || 'My farm'; e.target.value = state.name; persist(); });
   }
 
-  // ---------- Compare ----------
-
-  function renderCompare() {
-    const c = state.compare;
-    $('#cmpSeason').innerHTML = seasonOptions(c.season);
-    $('#cmpDay').value = c.day;
-    $('#cmpTiles').value = c.tiles;
-    $('#cmpFert').innerHTML = fertOptions(c.fertilizer);
-    $('#cmpShowLocked').checked = c.showLocked;
-
-    const rows = D.PROCESS_ITEMS.filter((crop) => crop.seasons.includes(c.season)).map((crop) => {
-      const r = simulate(crop, c.season, c.day, c.tiles, c.fertilizer);
-      return { crop, r, locked: !C.rankAllows(crop.rank, state.settings.rank) };
-    }).filter((x) => c.showLocked || !x.locked);
-
-    const key = SORTERS[c.sortKey] ? c.sortKey : 'profitPerDay';
-    const get = SORTERS[key];
-    rows.sort((a, b) => {
-      const va = get(a), vb = get(b);
-      const cmp = typeof va === 'string' ? va.localeCompare(vb) : va - vb;
-      return cmp * c.sortDir || a.crop.name.localeCompare(b.crop.name);
-    });
-
-    document.querySelectorAll('#compareTable th[data-sort]').forEach((th) => {
-      th.classList.toggle('sorted-asc', th.dataset.sort === key && c.sortDir === 1);
-      th.classList.toggle('sorted-desc', th.dataset.sort === key && c.sortDir === -1);
-    });
-
-    $('#compareTable tbody').innerHTML = rows.map(({ crop, r, locked }) => {
-      const multi = crop.seasons.length > 1 ? `<span class="badge" title="Grows in ${crop.seasons.map(cap).join(' and ')}">${crop.seasons.map((s) => SEASON_ABBR[s]).join('+')}</span>` : '';
-      const none = !r.harvestDays.length;
-      return `<tr class="${locked ? 'locked' : ''}">
-        <td>${procLink(crop)} <span class="badge">${esc(crop.type)}</span>${multi}${crop.seedling ? '<span class="badge seedling" title="Fruit plant from a seedling: one plant per 2×2 plot, 2 fruits per harvest. Money columns are per tile like the other crops">seedling 2×2</span>' : ''}${none ? '<span class="badge warn">won\'t mature</span>' : ''}</td>
-        <td>${crop.rank}</td>
-        <td>${r.growth}</td>
-        <td>${r.regrow || '—'}</td>
-        <td>${r.harvestDays.length}${r.itemsPerHarvest > 1 ? ` <span class="hint">×${r.itemsPerHarvest}</span>` : ''}</td>
-        <td>${none ? '—' : `${SEASON_ABBR[r.harvests[0].season]} ${r.harvests[0].day}`}</td>
-        <td>${crop.seedling ? `${r.seedsBought} per 2×2` : r.seedsBought}</td>
-        <td>${money(r.cost)}</td>
-        <td>${money(r.revenue)}</td>
-        <td class="${signClass(r.profit)}">${money(r.profit)}</td>
-        <td class="${signClass(r.procProfit)}">${money(r.procProfit)}<div class="hint">${r.procPlan.steps.length ? esc(r.procPlan.steps[r.procPlan.steps.length - 1].name) : 'raw'}</div></td>
-        <td class="${signClass(r.profitPerDay)}">${r.profitPerDay.toFixed(2)}</td>
-        <td class="${signClass(r.procProfitPerDay)}">${r.procProfitPerDay.toFixed(2)}</td>
-      </tr>`;
-    }).join('') || '<tr><td colspan="13">No crops available. Try another season or tick "Show crops above my rank".</td></tr>';
-    renderTrees();
-  }
-
   // Fruit trees: permanent, so compared per year rather than per planting. Quality uses the Sapling
   // upgrade (no fertilizer); the Quality Crop skill applies as they're harvested by hand.
   function renderTrees() {
-    const c = state.compare;
     const set = state.settings;
     const rows = D.FRUIT_TREES.map((t) => {
       const fruits = t.harvestDays.length * t.yield;
@@ -519,32 +437,13 @@
       const procPrice = C.expectedPrice(plan.prices, set.saplingUpgrade, 'none', set.qualitySkill);
       const sales = fruits * price;
       return { t, fruits, sales, proc: fruits * procPrice, product: plan.steps.length ? plan.steps[plan.steps.length - 1].name : 'raw', locked: !C.rankAllows(t.rank, set.rank) };
-    }).filter((x) => c.showLocked || !x.locked).sort((a, b) => b.sales - a.sales || a.t.name.localeCompare(b.t.name));
-    $('#treeTable tbody').innerHTML = rows.map(({ t, fruits, sales, proc, product, locked }) => `<tr class="${locked ? 'locked' : ''}${t.seasons.includes(c.season) ? ' tree-now' : ''}">
+    }).sort((a, b) => b.sales - a.sales || a.t.name.localeCompare(b.t.name));
+    $('#treeTable tbody').innerHTML = rows.map(({ t, fruits, sales, proc, product, locked }) => `<tr class="${locked ? 'locked' : ''}">
         <td>${procLink(t)}</td><td>${cap(t.seasons[0])}</td><td>${t.rank}</td><td>${money(t.seed)}</td>
         <td>${t.harvestDays.length} <span class="hint">×${t.yield}</span> = ${fruits}</td>
         <td>${money(sales)}</td><td>${money(proc)}<div class="hint">${esc(product)}</div></td>
         <td>${(t.seed / sales).toFixed(1)}</td><td>${(sales / t.areaTiles).toFixed(1)}</td>
-      </tr>`).join('') || '<tr><td colspan="9">Fruit trees need town rank C. Tick "Show crops above my rank" to see them.</td></tr>';
-  }
-
-  function bindCompare() {
-    const on = (sel, fn) => $(sel).addEventListener('change', (e) => { fn(e.target); persist(); renderCompare(); });
-    on('#cmpSeason', (t) => { state.compare.season = t.value; });
-    on('#cmpDay', (t) => { state.compare.day = clampInt(t.value, 1, D.SEASON_DAYS, 1); });
-    on('#cmpTiles', (t) => { state.compare.tiles = clampInt(t.value, 1, 100000, 1); });
-    on('#cmpFert', (t) => { state.compare.fertilizer = t.value; });
-    on('#cmpShowLocked', (t) => { state.compare.showLocked = t.checked; });
-
-    $('#compareTable thead').addEventListener('click', (e) => {
-      const th = e.target.closest('th[data-sort]');
-      if (!th) return;
-      const k = th.dataset.sort;
-      if (state.compare.sortKey === k) state.compare.sortDir *= -1;
-      else { state.compare.sortKey = k; state.compare.sortDir = k === 'name' || k === 'rank' ? 1 : -1; }
-      persist();
-      renderCompare();
-    });
+      </tr>`).join('');
   }
 
   // ---------- Farm (sprinklers) ----------
@@ -2817,9 +2716,16 @@
     });
   }
 
-  // ---------- Assumptions ----------
+  // ---------- Data reference ----------
 
-  function renderAssumptions() {
+  function renderReference() {
+    const crops = [...D.PROCESS_ITEMS, ...D.FRUIT_TREES].sort((a, b) => a.name.localeCompare(b.name));
+    $('#cropDataTable tbody').innerHTML = crops.map((c) => {
+      const kind = c.seedling ? ' <span class="badge seedling">seedling</span>' : c.group === 'tree' ? ' <span class="badge">fruit tree</span>' : '';
+      return `<tr><td>${esc(c.name)}${kind}</td><td>${c.seasons.map(cap).join(', ')}</td><td>${c.rank}</td>
+        <td>${c.growth}</td><td>${c.regrow || '—'}</td><td>${c.yield || 1}</td><td>${money(c.seed)}g</td><td>${money(c.sell)}g</td></tr>`;
+    }).join('');
+
     $('#fertTable tbody').innerHTML = D.FERTILIZERS.filter((f) => f.id !== 'none').map((base) => {
       const f = fertilizer(base.id);
       return `<tr><td>${esc(f.name)}</td><td class="left">Better quality odds</td><td>${money(f.cost)}g</td></tr>`;
@@ -2842,6 +2748,9 @@
 
   // ---------- Processing ----------
 
+  const chestPositions = new Map(D.CHEST_ITEM_ORDER.map((id, i) => [id, i]));
+  const chestPosition = (crop) => chestPositions.get(crop.id) ?? chestPositions.size;
+
   // Find box: not saved. Text in quotes ("Corn") matches that item name exactly; otherwise any item whose
   // name or products contain the text. While it's set, the filters are ignored.
   let procFind = '';
@@ -2863,11 +2772,12 @@
     const finding = procFind.trim() !== '';
     if ($('#procFind').value !== procFind) $('#procFind').value = procFind;
     $('#procFindNote').hidden = !finding;
-    $('#procFindNote').innerHTML = finding ? 'Showing items matching <b>' + esc(procFind.trim()) + '</b>; the season and item filters are ignored. <a href="#" data-proc-clear>Clear</a>' : '';
+    $('#procFindNote').innerHTML = finding ? 'Showing items matching <b>' + esc(procFind.trim()) + '</b>; the machine, season and item filters are ignored. <a href="#" data-proc-clear>Clear</a>' : '';
     $('#procQuality').innerHTML = options([['all', 'All qualities'], ...D.QUALITY_TIERS.map((q) => [q.id, q.name])], p.quality);
-    $('#procSort').innerHTML = options([['name', 'Crop name'], ['pct', 'Best % gain'], ['gold', 'Most gold gained']], p.sort);
+    $('#procSort').innerHTML = options(PROCESS_SORTS, p.sort);
     $('#procBestOnly').checked = p.bestOnly;
     const procCrops = procItems();
+    renderChecklist('#procMachineFilter', 'Machines', PROCESS_MACHINE_ENTRIES, p.hideMachines);
     renderChecklist('#procSeasonFilter', 'Seasons', D.SEASONS.map((s) => [s, cap(s)]), p.hideSeasons);
     for (const g of D.PROCESS_GROUPS) {
       renderChecklist(procFilterId(g), g.name, procEntries(g), p.hideCrops);
@@ -2876,16 +2786,22 @@
     const crops = procCrops.filter((c) => (finding ? procFindMatch(c) : !p.hideCrops.includes(c.id) && c.seasons.some((s) => !p.hideSeasons.includes(s)))).map((crop) => {
       const rows = [];
       for (const q of tiers) {
-        const qRows = C.processChains(crop.id, q.mult).map((ch) => {
+        const chains = C.processChains(crop.id, q.mult).filter((ch) => finding || ch.steps.some((st) => !p.hideMachines.includes(st.machine)));
+        const qRows = chains.map((ch) => {
           const last = ch.steps[ch.steps.length - 1];
           return { q, ch, total: last.price - ch.raw, pct: (last.price / ch.raw - 1) * 100 };
         });
-        // Best path only: the chain whose final product sells for the most at this quality.
+        // Best path only: the matching chain whose final product sells for the most at this quality.
         rows.push(...(p.bestOnly && qRows.length ? [qRows.reduce((a, b) => (b.total > a.total ? b : a))] : qRows));
       }
       return { crop, rows, pct: Math.max(...rows.map((r) => r.pct)), gold: Math.max(...rows.map((r) => r.total)) };
     }).filter((x) => x.rows.length);
-    const by = { name: () => 0, pct: (a, b) => b.pct - a.pct, gold: (a, b) => b.gold - a.gold }[p.sort];
+    const by = {
+      name: () => 0,
+      pct: (a, b) => b.pct - a.pct,
+      gold: (a, b) => b.gold - a.gold,
+      chest: (a, b) => chestPosition(a.crop) - chestPosition(b.crop),
+    }[p.sort];
     crops.sort((a, b) => by(a, b) || a.crop.name.localeCompare(b.crop.name));
     const depth = Math.max(1, ...crops.flatMap((x) => x.rows.map((r) => r.ch.steps.length)));
     const head = Array.from({ length: depth }, (_, i) => `<th class="left">Step ${i + 1}</th><th>Value</th><th>Gain</th>`).join('');
@@ -2968,6 +2884,7 @@
       e.preventDefault();
       findInProcessing(a.dataset.procFind);
     });
+    bindChecklist('#procMachineFilter', () => PROCESS_MACHINE_ENTRIES, 'hideMachines');
     bindChecklist('#procSeasonFilter', () => D.SEASONS.map((x) => [x]), 'hideSeasons');
     for (const g of D.PROCESS_GROUPS) bindChecklist(procFilterId(g), () => procEntries(g), 'hideCrops');
     document.addEventListener('click', (e) => {
@@ -3220,7 +3137,15 @@
     if (preferFewer && res !== baseline) {
       notes.push(`Reduced groups from ${baseline.groups.length} to ${res.groups.length}, keeping ${(100 * res.tiles / baseline.tiles).toFixed(1)}% of the usual plan's crop tiles.`);
     }
-    if (!res.enough) notes.push(`This layout has ${res.sprinklers} sprinklers, but ${min} are needed to grow every crop type. Some crops will be left out; try a bigger field${maxGroups === undefined ? '' : ' or a higher group limit'}.`);
+    const typedMin = $('#layMin').value !== '';
+    if (typedMin && need != null && min !== need) {
+      notes.push(`Min. sprinklers is set to ${min}; auto-plan needs ${need} to grow every crop with your current settings. Clear the box to use ${need}.`);
+    }
+    if (!res.enough) {
+      notes.push(typedMin
+        ? `This layout has ${res.sprinklers} sprinklers, fewer than the ${min} you entered in Min. sprinklers; try a bigger field${maxGroups === undefined ? '' : ' or a higher group limit'}.`
+        : `This layout has ${res.sprinklers} sprinklers, but ${min} are needed to grow every crop type. Some crops will be left out; try a bigger field${maxGroups === undefined ? '' : ' or a higher group limit'}.`);
+    }
     const fits = layoutFits(res);
     if (!fits) notes.push(`My farm holds up to ${GROUP_MAX} groups of at most ${GRID_MAX}&times;${GRID_MAX}, so this layout can't be copied there.`);
     const byType = {};
@@ -3453,8 +3378,7 @@
     replan();
     persist();
     renderFarm();
-    renderCompare();
-    renderAssumptions();
+    renderTrees();
     renderProcess();
     renderLayout();
   }
@@ -3480,11 +3404,11 @@
   bindSettings();
   bindFarm();
   bindFruit();
-  bindCompare();
   bindProcess();
   bindLayout();
   bindSaves();
   bindTheme();
+  renderReference();
   renderAll();
   let initialTab = 'farm';
   try { initialTab = sessionStorage.getItem(`${KEY_PREFIX}.tab`) || 'farm'; } catch (e) { /* ignore */ }

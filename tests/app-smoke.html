@@ -8,7 +8,7 @@
   <pre id="out">running…</pre>
   <iframe id="app" src="../index.html?store=smoketest" style="width:1200px;height:800px"></iframe>
   <script>
-    // Drives the real page: compare -> farm -> save -> new -> load -> export -> import -> auto-plan.
+    // Drives the real page: farm -> save -> new -> load -> export -> import -> auto-plan.
     // Run headless with --allow-file-access-from-files so the iframe is scriptable.
     const out = document.getElementById('out');
     const results = [];
@@ -49,24 +49,26 @@
       check('yearly savings default on', $('#autoYearlySavings').checked, '');
       yearlyBreakEven(false);
 
-      const cmpRows = doc.querySelectorAll('#compareTable tbody tr').length;
-      check('compare shows rank F spring crops', cmpRows === 6, `rows=${cmpRows}`);
-      check('fruit trees hidden below rank C', /rank C/.test($('#treeTable tbody').textContent), $('#treeTable tbody').textContent.slice(0, 60));
-      $('#cmpShowLocked').checked = true; fire($('#cmpShowLocked'), 'change');
       { const trees = [...doc.querySelectorAll('#treeTable tbody tr')];
-        check('show locked lists the 7 fruit trees, spring ones highlighted', trees.length === 7 && trees.filter((tr) => tr.classList.contains('tree-now')).map((tr) => tr.cells[0].textContent).sort().join() === 'Durian,Orange'
+        check('Data lists the 7 fruit trees per year, dimmed below rank C', trees.length === 7 && trees.every((tr) => tr.classList.contains('locked'))
           && trees.every((tr) => /= 18/.test(tr.cells[4].textContent)), trees.map((tr) => tr.cells[0].textContent).join()); }
-      check('show locked adds crops and seedling fruits', doc.querySelectorAll('#compareTable tbody tr').length === 22
-        && [...doc.querySelectorAll('#compareTable tbody tr')].filter((tr) => /seedling 2×2/.test(tr.textContent)).length === 6, doc.querySelectorAll('#compareTable tbody tr').length);
-
-      const hdr = [...doc.querySelectorAll('#compareTable thead th')].map((th) => th.textContent);
-      const procCol = hdr.indexOf('Processed profit');
-      const cauliRow = [...doc.querySelectorAll('#compareTable tbody tr')].find((tr) => /^Cauliflower/.test(tr.cells[0].textContent));
-      check('compare drops vs no fert and has processed per day', !hdr.some((h) => /vs no fert/.test(h)) && hdr[hdr.length - 1] === 'Processed/tile/day'
-        && Math.abs(parseFloat(cauliRow.cells[hdr.length - 1].textContent) * 28 - parseFloat(cauliRow.cells[procCol].textContent.replace(/,/g, '')) / w.document.querySelector('#cmpTiles').value) < 1, cauliRow && cauliRow.cells[hdr.length - 1].textContent);
-      check('compare shows processed profit', procCol > 0 && /Kimchi/i.test(cauliRow.cells[procCol].textContent)
-        && parseFloat(cauliRow.cells[procCol].textContent.replace(/,/g, '')) > parseFloat(cauliRow.cells[hdr.indexOf('Profit')].textContent.replace(/,/g, '')), cauliRow && cauliRow.cells[procCol].textContent);
-      check('no My plan tab or + Plan buttons', !doc.querySelector('[data-tab="plan"]') && !doc.querySelector('#tab-plan') && !doc.querySelector('#compareTable button'), '');
+      check('no Compare crops or My plan tab', !doc.querySelector('[data-tab="compare"]') && !doc.querySelector('#tab-compare')
+        && !doc.querySelector('[data-tab="plan"]') && !doc.querySelector('#tab-plan'), '');
+      check('Data tab has a Fertilizer section', [...doc.querySelectorAll('#tab-assumptions h2')].some((h) => h.textContent === 'Fertilizer'), '');
+      {
+        const currentTab = $('.tabs button.active');
+        const dataTab = $('button[data-tab="assumptions"]');
+        dataTab.click();
+        const rows = [...$('#cropDataTable tbody').rows];
+        const stats = (name) => [...(rows.find((tr) => tr.cells[0].textContent === name)?.cells || [])].slice(1)
+          .map((td) => td.textContent.replace(/,/g, '')).join('|');
+        check('Data tab shows base crop and fruit values regardless of the farm rank and season',
+          dataTab.textContent === 'Data' && $('#tab-assumptions').classList.contains('active')
+          && stats('Cucumber') === 'Spring|E|9|3|1|25g|41g'
+          && stats('Banana seedling') === 'Spring Summer|E|10|4|2|800g|50g'
+          && stats('Apple fruit tree') === 'Fall|C|28|4|3|4000g|136g', '');
+        currentTab.click();
+      }
 
       // Farm: sprinklers in grid groups, one crop per season, planned automatically on every change.
       check('no auto-plan button or crop pickers', !$('#btnAutoPlan') && !doc.querySelector('#farmList select, #farmList button'), '');
@@ -120,7 +122,7 @@
       check('save writes named farm', saves['Test farm'] && saves['Test farm'].state.farm.groups[0].type === 'II' && /Test farm/.test($('#savedFarms').textContent), '');
 
       $('#btnNew').click();
-      check('new starts a default farm', $('#farmName').value === 'New farm' && spType() === 'III' && $('#autoCover').checked && $('#cmpShowLocked').checked
+      check('new starts a default farm', $('#farmName').value === 'New farm' && spType() === 'III' && $('#autoCover').checked
         && $('#setRank').value === 'B' && $('#startMode').value === 'fresh' && $('#autoFert').value === 'best' && doc.querySelectorAll('#farmList .sprinkler').length === 15, spType());
       {
         // The default fresh Fall start: Summer pays for the yearly plan's Fall under the same funding rules,
@@ -131,7 +133,7 @@
 
       $('#savedFarms').value = 'Test farm';
       $('#btnLoad').click();
-      check('load restores farm', spType() === 'II' && cropOf('spring') === 'cauliflower' && $('#farmName').value === 'Test farm' && $('#cmpShowLocked').checked, spType());
+      check('load restores farm', spType() === 'II' && cropOf('spring') === 'cauliflower' && $('#farmName').value === 'Test farm', spType());
 
       const cur = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current'));
       check('autosave current state', cur && cur.name === 'Test farm' && !('plantings' in cur), '');
@@ -635,8 +637,37 @@
         check('ticking Cow shows them again', procCrops().includes('Large golden milk (cow)') && /All/.test($('#procAnimalFilter summary').textContent), ''); }
       $('#procSort').value = 'pct'; fire($('#procSort'), 'change');
       check('best % gain first is a wine/kimchi/aged chain', /wine|kimchi|mead|Aged/.test(doc.querySelector('#procTable tbody tr').textContent), procCrops()[0]);
+      const melonRows = () => [...doc.querySelectorAll('#procTable tbody tr')].filter((r) => /Melon jam|Melon wine/.test(r.textContent))
+        .map((r) => [...r.cells].slice(1).map((td) => td.textContent).join('|'));
+      const melonValues = melonRows();
+      set('#procSort', 'chest');
+      const chestCrops = procCrops();
+      const chestVegetables = ['Garlic', 'Cauliflower', 'Turnip', 'Carrot', 'Radish', 'Potato'];
+      check('chest order uses descending game IDs within a chest category',
+        chestCrops.filter((name) => chestVegetables.includes(name)).join() === chestVegetables.join(), '');
+      const chestSample = ['Egg (chicken)', 'Apple (fruit tree)', 'Melon', 'Banana (seedling)', 'Bamboo shoot (forageable)', 'Seaweed (ocean)', 'Labu (ocean crop)'];
+      check('chest categories order items across the planner groups',
+        chestCrops.filter((name) => chestSample.includes(name)).join() === chestSample.join(), '');
+      check('chest sort keeps all inputs, qualities and paths',
+        chestCrops.length === procList.length && melonRows().join() === melonValues.join(), '');
 
-      { const link = doc.querySelector('#compareTable a.proc-link');
+      const tickBox = (sel, v, on) => { const b = $(sel).querySelector(`input[data-check="${v}"]`); b.checked = on; fire(b, 'change'); };
+      const tickMachine = (machine, on) => tickBox('#procMachineFilter', machine, on);
+      tickMachine('__none', true);
+      check('no machines selected shows the empty state', !procCrops().length && /No items match/.test($('#procTable tbody').textContent), '');
+      tickMachine('Aging barrel', true);
+      check('machine filter matches later steps and keeps the whole path',
+        melonRows().join() === melonValues.filter((row) => /Melon wine/.test(row)).join()
+        && !procCrops().includes('Cotton'), melonRows().join());
+      tickMachine('Mason jar', true);
+      check('multiple machines match any step without duplicating paths', melonRows().join() === melonValues.join(), '');
+      tickMachine('Aging barrel', false);
+      $('#procBestOnly').checked = true; fire($('#procBestOnly'), 'change');
+      check('most valuable path uses only matching paths',
+        melonRows().join() === melonValues.filter((row) => /Melon jam/.test(row)).join(), melonRows().join());
+      $('#procBestOnly').checked = false; fire($('#procBestOnly'), 'change');
+      tickMachine('__none', true);
+      { const link = doc.querySelector('#treeTable a.proc-link');
         const name = link.textContent;
         // Anchor .click() is stubbed out for the export test, so send a real click event.
         const tap = (el) => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -646,10 +677,11 @@
         $('#procFind').value = 'wine'; fire($('#procFind'), 'input');
         check('find matches products as well as names', procCrops().includes('Melon') && !procCrops().includes('Milk (cow)'), procCrops().join());
         tap($('#procFindNote').querySelector('[data-proc-clear]'));
-        check('clearing find restores the filtered list', $('#procFind').value === '' && $('#procFindNote').hidden && procCrops().length === procList.length, procCrops().length);
+        check('find bypasses the machine filter until cleared', $('#procFind').value === '' && $('#procFindNote').hidden && procCrops().length === 0, procCrops().length);
         check('produce table shows each crop\'s best use with a link', [...doc.querySelectorAll('#farmProduce details.produce td.best-use')].length > 0 && !!doc.querySelector('#farmProduce details.produce th a.proc-link'), '');
-        check('tabs follow the farm workflow', [...doc.querySelectorAll('.tabs button')].map((b) => b.dataset.tab).join() === 'layout,farm,compare,process,assumptions', ''); }
-      const tickBox = (sel, v, on) => { const b = $(sel).querySelector(`input[data-check="${v}"]`); b.checked = on; fire(b, 'change'); };
+        check('tabs follow the farm workflow', [...doc.querySelectorAll('.tabs button')].map((b) => b.dataset.tab).join() === 'layout,farm,process,assumptions', ''); }
+      tickMachine('__all', true);
+      check('all machines restores all processing paths', procCrops().length === procList.length && melonRows().join() === melonValues.join(), '');
       tickBox('#procSeasonFilter', '__none', true);
       check('season None hides all crops', !doc.querySelector('#procTable tbody tr.proc-first') && /None/.test($('#procSeasonFilter summary').textContent), '');
       tickBox('#procSeasonFilter', 'winter', true);
@@ -907,7 +939,8 @@
         && /No area selected/.test($('#layFarmStatus').textContent), $('#layFarmStatus').textContent);
       point('pointerdown', 66, 44); point('pointerup', 90, 58);
       $('#layW').value = 20; $('#layH').value = 15; $('#layMin').value = 30; fire($('#layMin'), 'change');
-      check('field layout warns about too few sprinklers', /needed to grow every crop type/.test($('#layResult .plan-notes').textContent), $('#layResult').textContent.slice(0, 200));
+      check('field layout separates a typed minimum from the calculated need', /fewer than the 30 you entered/.test($('#layResult .plan-notes').textContent)
+        && new RegExp(`set to 30; auto-plan needs ${$('#layMin').placeholder} `).test($('#layResult .plan-notes').textContent), $('#layResult').textContent.slice(0, 300));
       $('#layMaxGroups').value = 0; fire($('#layMaxGroups'), 'change');
       check('field layout rejects an invalid group limit', /positive whole number/.test($('#layResult').textContent)
         && !$('#btnLayApply') && !farmPlan.childElementCount && planLegend.hidden, $('#layResult').textContent);
@@ -944,10 +977,13 @@
         $('#farmDetails').open && jumpSelect.value === '' && fitsPhone(), doc.documentElement.scrollWidth);
       jumpSelect.value = 'top'; fire(jumpSelect, 'change');
       check('mobile Settings jump expands farm setup', $('#farmSetup').open && fitsPhone(), doc.documentElement.scrollWidth);
-      for (const tab of ['compare', 'process', 'assumptions']) {
+      for (const tab of ['process', 'assumptions']) {
         $(`button[data-tab="${tab}"]`).click();
         check(`${tab} fits the mobile viewport`, fitsPhone(), doc.documentElement.scrollWidth);
       }
+      const cropDataScroll = $('#cropDataScroll');
+      check('mobile crop reference scrolls within its own area',
+        cropDataScroll.scrollWidth > cropDataScroll.clientWidth && cropDataScroll.scrollHeight > cropDataScroll.clientHeight, '');
       $('button[data-tab="farm"]').click();
       frame.style.width = '1200px';
       await waitFor(() => !narrow.matches && $('.game-settings').open);
@@ -957,6 +993,8 @@
       check('no page errors', errors.length === 0, errors.join('; '));
 
       // Save versions: older saves are upgraded (originals backed up), newer ones are left alone.
+      tickMachine('__none', true);
+      tickMachine('Mill', true);
       const v = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current'));
       const ver = v.version;
       const old = Object.assign({}, v, { name: 'Old farm', fertilizers: { fert1: { cost: 7 }, fert2: { cost: 22 } } }); delete old.version;
@@ -968,6 +1006,11 @@
       w.location.reload();
       await new Promise((r) => frame.addEventListener('load', r, { once: true }));
       w = frame.contentWindow;
+      check('processing restores chest sort from the saved farm', w.document.querySelector('#procSort').value === 'chest', '');
+      const restoredMachines = [...w.document.querySelectorAll('#procMachineFilter .check-list input:checked')];
+      check('processing restores the machine filter from the saved farm',
+        restoredMachines.map((b) => b.dataset.check).join() === 'Mill'
+        && /Gourmet salt/.test(w.document.querySelector('#procTable tbody').textContent), '');
       check('field layout remembers the group limit', w.document.querySelector('#layMaxGroups').value === '1', '');
       check('field layout remembers the fewer-groups preference', w.document.querySelector('#layPreferFewer').checked, '');
       check('field layout restores the clipped farm area', w.document.querySelector('#layFarmArea rect')?.getAttribute('x') === '66'
