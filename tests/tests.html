@@ -43,6 +43,11 @@
       check('melon jam/juice>wine basic', melon('basic') === '365|515>2320', melon('basic'));
       check('melon jam/juice>wine bronze', melon('bronze') === '415|590>2655', melon('bronze'));
       check('melon jam/juice>wine osmium', melon('osmium') === '715|1025>4615', melon('osmium'));
+      const mixedRules = { basic: 'raw', bronze: 'unaged', silver: 'oneStep', gold: 'keep', osmium: 'best' };
+      const mixedMelon = C.produceSalePrices('melon', mixedRules);
+      check('produce sales choose prices by quality and processing limit', mixedMelon.join() === '233,590,665,0,4615', mixedMelon.join());
+      const mixedCauliflower = C.produceSalePrices('cauliflower', { ...mixedRules, basic: 'unaged', gold: 'best' });
+      check('no-aging sales can pick another chain rather than aging the first', mixedCauliflower[0] === 385 && mixedCauliflower[3] === 2050, mixedCauliflower.join());
       const cauli = C.processChains('cauliflower', 1);
       check('cauliflower pickles>kimchi 280>1400', cauli[0].steps.map((s) => s.price).join('>') === '280>1400' && cauli[0].steps[1].gain === 1120, JSON.stringify(cauli[0].steps));
       check('tomato has no wine', !C.processChains('tomato', 1).some((ch) => ch.steps.length > 1), '');

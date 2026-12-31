@@ -459,9 +459,17 @@
       check('processed value shows the note and saves', !!doc.querySelector('#farmSummary .value-note') && JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.auto.valueBy === 'processed', '');
       $('#autoValue').value = 'raw'; fire($('#autoValue'), 'change');
 
-      // Focus and Minimum yields. Produce table cell: "items · basic · bronze · silver · gold · osmium".
+      // Focus and Minimum yields. Quality counts are in the item cell's tooltip.
       const produceOf = () => Object.fromEntries([...doc.querySelectorAll('#farmProduce details.produce tbody tr')].map((tr) => [tr.querySelector('th').textContent,
-        [...tr.querySelectorAll('td:not(.best-use)')].map((td) => ({ v: td.textContent.split('·').map((x) => parseFloat(x.replace(/,/g, '')) || 0), low: td.classList.contains('neg') }))]));
+        [...tr.querySelectorAll('.produce-items')].map((td) => ({
+          v: [td.textContent, ...[...td.title.matchAll(/: ([\d,.]+)/g)].map((m) => m[1])].map((x) => parseFloat(x.replace(/,/g, '')) || 0),
+          sales: parseFloat(td.nextElementSibling.textContent.replace(/,/g, '')),
+          low: td.classList.contains('neg'),
+        }))]));
+      const saleSelect = (q) => $(`[data-produce-sale="${q}"]`);
+      const setSale = (q, mode) => { saleSelect(q).value = mode; fire(saleSelect(q), 'change'); };
+      const setProduceSort = (sort) => { $('#produceSort').value = sort; fire($('#produceSort'), 'change'); };
+      const groupProduce = (on) => { $('#produceGroupBySeason').checked = on; fire($('#produceGroupBySeason'), 'change'); };
       const setMode = (m) => { $('#autoGoal').value = m; fire($('#autoGoal'), 'change'); };
       const setMin = (k, v) => { const el = doc.querySelector(`#minYieldOpts [data-min="${k}"]`); el.value = v; fire(el, 'change'); };
       setGrp(0, 'cols', 4); setGrp(0, 'rows', 4);
@@ -480,6 +488,78 @@
       check('Fertilizer III is no longer offered', ![...doc.querySelectorAll('select option')].some((o) => o.value === 'fert3' || /Fertilizer III/.test(o.textContent)), '');
       setMin('osmium', 80); const prod = produceOf();
       check('min yield mode meets osmium minimum with safety margin', !notes() && Object.values(prod).every((c) => c.every((x) => !x.low)) && prod.Daisy[0].v[5] >= 88, notes() + JSON.stringify(prod.Daisy));
+      {
+        const { v, sales } = prod.Daisy[0];
+        const { CIData: D, CICalc: C } = w;
+        const odds = D.QUALITY_ODDS.bronze.fert2;
+        const base = D.CROPS_BY_ID.daisy.sell;
+        const raw = D.QUALITY_TIERS.map(({ mult }) => Math.round(base * mult + 1e-9));
+        const bestOsmium = Math.max(...C.processChains('daisy', 2).flatMap(({ steps }) => steps.map(({ price }) => price)));
+        const estimate = (osmium, mult = 1) => Math.round(v[0] * mult * odds.reduce((sum, p, i) => sum + p * (i === 4 ? osmium : raw[i]), 0) / 100);
+        const produce = $('#farmProduce .produce');
+        const daisyItems = [...produce.querySelectorAll('tbody tr')].find((tr) => tr.querySelector('th').textContent === 'Daisy').querySelector('.produce-items');
+        check('season shows one item count next to mixed-quality sales',
+          /^[\d,]+$/.test(daisyItems.textContent) && sales === estimate(bestOsmium) && sales > estimate(raw[4])
+          && D.QUALITY_TIERS.every(({ id }) => saleSelect(id).value === (id === 'osmium' ? 'best' : 'raw')), `${v[0]} items, ${sales}g`);
+        const funding = $('#farmSummary').textContent;
+        setSale('osmium', 'keep');
+        check('keeping Osmium removes its sales but does not change harvests or safe funding',
+          produceOf().Daisy[0].sales === estimate(0) && produceOf().Daisy[0].v.join() === v.join()
+          && $('#farmSummary').textContent === funding, JSON.stringify(produceOf().Daisy));
+        setSale('osmium', 'best');
+        $('#setCropPrice').checked = true; fire($('#setCropPrice'), 'change');
+        check('produce sale estimates include Crop Price', produceOf().Daisy[0].sales === estimate(bestOsmium, 1.15), JSON.stringify(produceOf().Daisy));
+        $('#setCropPrice').checked = false; fire($('#setCropPrice'), 'change');
+      }
+      {
+        const byName = produceOf();
+        const names = Object.keys(byName);
+        const peak = (name) => Math.max(...byName[name].map(({ sales }) => sales || 0));
+        check('produce defaults to crop name order', $('#produceSort').value === 'name' && !$('#produceGroupBySeason').checked
+          && names.join() === [...names].sort((a, b) => a.localeCompare(b)).join(), names.join());
+        setProduceSort('sales');
+        const bySales = Object.keys(produceOf());
+        const ranked = [...names].sort((a, b) => peak(b) - peak(a) || a.localeCompare(b));
+        check('produce sorts descending by highest single-season sales', bySales.join() === ranked.join() && bySales.join() !== names.join(), bySales.join());
+        setProduceSort('name');
+        groupProduce(true);
+        const groups = [...doc.querySelectorAll('#produceResults tbody')];
+        const seen = new Set();
+        let repeats = 0;
+        const expectedGroups = w.CIData.SEASONS.map((season, i) => ({ season, i, crops: names.filter((n) => Number.isFinite(byName[n][i].sales)) }))
+          .filter(({ crops }) => crops.length);
+        const groupsMatch = groups.length === expectedGroups.length && groups.every((group, i) => {
+          const expected = expectedGroups[i];
+          const rows = [...group.rows].slice(1);
+          return group.rows[0].textContent.toLowerCase() === expected.season && rows.length === expected.crops.length && rows.every((tr, j) => {
+            const name = expected.crops[j];
+            const duplicate = seen.has(name);
+            if (duplicate) repeats++;
+            seen.add(name);
+            const { v, sales, low } = byName[name][expected.i];
+            return tr.cells[0].textContent === name + (duplicate ? ' *' : '')
+              && tr.cells.length === 4 && Number(tr.cells[2].textContent.replace(/,/g, '')) === v[0]
+              && parseFloat(tr.cells[3].textContent.replace(/,/g, '')) === sales && tr.cells[2].classList.contains('neg') === low;
+          });
+        });
+        check('season groups show only that season and mark later appearances', groupsMatch && repeats > 0, `groups: ${groups.length}, repeats: ${repeats}`);
+        setProduceSort('sales');
+        const sortedGroups = [...doc.querySelectorAll('#produceResults tbody')];
+        let changedOrder = false;
+        const matchesSeasonSales = sortedGroups.length === expectedGroups.length && sortedGroups.every((group, i) => {
+          const { season, i: column, crops } = expectedGroups[i];
+          const namesInGroup = [...group.rows].slice(1).map((tr) => tr.cells[0].textContent.replace(/ \*$/, ''));
+          const sorted = [...crops].sort((a, b) => byName[b][column].sales - byName[a][column].sales || a.localeCompare(b));
+          if (namesInGroup.join() !== crops.join()) changedOrder = true;
+          return group.rows[0].textContent.toLowerCase() === season && namesInGroup.join() === sorted.join();
+        });
+        check('grouped sales sort ranks crops within each season without changing groups',
+          $('#produceGroupBySeason').checked && matchesSeasonSales && changedOrder, '');
+        groupProduce(false);
+        check('turning grouping off preserves the sales sort with one row per crop',
+          $('#produceSort').value === 'sales' && Object.keys(produceOf()).join() === ranked.join(), '');
+        setProduceSort('name');
+      }
       setMin('osmium', 2000); check('min yield shortfall gives sprinkler count', /you need at least \d+ sprinklers of \d+ tiles/.test(notes()) && /Below the minimum/.test(notes()), notes());
       setMin('osmium', 0); setMin('silver', 200); const prodS = produceOf();
       check('min yield mode meets silver minimum', !notes() && Object.values(prodS).every((c) => c.every((x) => !x.low)) && prodS.Daisy[0].v[3] >= 200, notes() + JSON.stringify(prodS));
@@ -1149,9 +1229,13 @@
       // Save versions: older saves are upgraded (originals backed up), newer ones are left alone.
       tickMachine('__none', true);
       tickMachine('Mill', true);
+      setSale('osmium', 'oneStep');
+      setProduceSort('sales');
+      groupProduce(true);
       const v = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current'));
       const ver = v.version;
       const old = Object.assign({}, v, { name: 'Old farm', fertilizers: { fert1: { cost: 7 }, fert2: { cost: 22 } } }); delete old.version;
+      old.farm = { ...v.farm, produceSort: undefined, produceGroupBySeason: undefined, produceView: 'season' };
       const oldCurrent = Object.assign({}, old, { version: 2, fertilizers: { ...old.fertilizers, fert1: { cost: 3 }, fert3: { cost: 9 } },
         farm: Object.assign({}, v.farm, { auto: Object.assign({}, v.farm.auto, { fertilizer: 'fert3' }) }) });
       const newer = Object.assign({}, v, { name: 'Future farm', version: ver + 1, futureField: 1 });
@@ -1160,6 +1244,12 @@
       w.location.reload();
       await new Promise((r) => frame.addEventListener('load', r, { once: true }));
       w = frame.contentWindow;
+      check('produce sales restore the saved rule for each quality',
+        w.document.querySelector('[data-produce-sale="osmium"]').value === 'oneStep'
+        && w.document.querySelector('[data-produce-sale="gold"]').value === 'raw', '');
+      check('produce restores the saved grouping and sort independently',
+        w.document.querySelector('#produceSort').value === 'sales' && w.document.querySelector('#produceGroupBySeason').checked
+        && !!w.document.querySelector('#produceResults th[scope="rowgroup"]'), '');
       check('processing restores chest sort from the saved farm', w.document.querySelector('#procSort').value === 'chest', '');
       const restoredMachines = [...w.document.querySelectorAll('#procMachineFilter .check-list input:checked')];
       check('processing restores the machine filter from the saved farm',
@@ -1172,6 +1262,8 @@
         && w.document.querySelectorAll('#layFarmArea rect').length === 15, '');
       const ls = (k) => JSON.parse(w.localStorage.getItem(k));
       const up = ls('coralIslandPlanner-smoketest.saves');
+      check('old grouped produce view restores grouping with name sort',
+        up['Old farm'].state.farm.produceGroupBySeason && up['Old farm'].state.farm.produceSort === 'name', '');
       check('old saves upgraded to the current version', ver >= 2 && up['Old farm'].state.version === ver && up['Old farm'].state.farm.sprinklers.length === v.farm.sprinklers.length
         && ls('coralIslandPlanner-smoketest.current').version === ver, JSON.stringify(up['Old farm'].state.version));
       check('old saves backed up', !ls('coralIslandPlanner-smoketest.saves.backup-v1')['Old farm'].state.version, '');

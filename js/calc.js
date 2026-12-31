@@ -215,7 +215,30 @@
     return plan;
   }
 
-  const CALC = { processChains, sellPlan, rankAllows, lifeSeasons, qualityOdds, expectedPrice, priceVariance, simulate, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
+  // Pick the highest price independently for each quality, subject to its sale rule.
+  const PRODUCE_SALE_RULES = [
+    ['raw', 'Sell raw'], ['best', 'Highest value'], ['unaged', 'Best without aging'],
+    ['oneStep', 'Best single processing step'], ['keep', 'Keep (no sale)'],
+  ];
+  function produceSalePrices(cropId, rules) {
+    const raw = sellPlan(cropId, 'raw').prices;
+    return D.QUALITY_TIERS.map(({ id, mult }, i) => {
+      const rule = rules[id];
+      if (rule === 'keep') return 0;
+      if (rule === 'raw') return raw[i];
+      let best = raw[i];
+      for (const { steps } of processChains(cropId, mult)) {
+        for (const step of steps) {
+          if (rule === 'unaged' && step.machine === 'Aging barrel') break;
+          best = Math.max(best, step.price);
+          if (rule === 'oneStep') break;
+        }
+      }
+      return best;
+    });
+  }
+
+  const CALC = { processChains, sellPlan, PRODUCE_SALE_RULES, produceSalePrices, rankAllows, lifeSeasons, qualityOdds, expectedPrice, priceVariance, simulate, toSeasonDay, seasonBreakdown, freeDay, fillerOptions };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else root.CICalc = CALC;

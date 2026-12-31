@@ -33,6 +33,9 @@
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const SEASON_ABBR = { spring: 'Sp', summer: 'Su', fall: 'Fa', winter: 'Wi' };
 
+  const PRODUCE_SORTS = [
+    ['name', 'Crop name'], ['sales', 'Sales (highest first)'],
+  ];
   const PROCESS_SORTS = [
     ['name', 'Crop name'], ['pct', 'Best % gain'], ['gold', 'Most gold gained'], ['chest', 'Chest Auto-sort'],
   ];
@@ -50,7 +53,10 @@
       process: { quality: 'all', sort: 'pct', bestOnly: false, hideSeasons: [], hideCrops: [], hideMachines: [] },
       greenhouse: { goal: 'gold', sprinkler: 'III', fill: 'best', stagger: true, kinds: { crop: true, fruit: true, tree: true }, exclude: [], supply: [], showLocked: false },
       offerings: { done: [] },
-      farm: { groups: [defaultGroup('III', 5, 3)], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), fruit: defaultFruit(),       view: 'spring', mapMode: 'bulk', mapDay: 1, mapRest: false, guideMode: 'bulk', today: { season: 'spring', day: 1 } },
+      farm: { groups: [defaultGroup('III', 5, 3)], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), fruit: defaultFruit(),
+        produceSales: Object.fromEntries(D.QUALITY_TIERS.map(({ id }) => [id, id === 'osmium' ? 'best' : 'raw'])),
+        produceSort: 'name', produceGroupBySeason: false,
+        view: 'spring', mapMode: 'bulk', mapDay: 1, mapRest: false, guideMode: 'bulk', today: { season: 'spring', day: 1 } },
     };
     syncGrid(s.farm);
     return s;
@@ -204,6 +210,14 @@
 
     // Fertilizer costs are Sam's fixed prices; costs stored by older saves are ignored.
     const rfarm = raw.farm || {};
+    const produceSort = rfarm.produceSort ?? rfarm.produceView;
+    if (PRODUCE_SORTS.some(([key]) => key === produceSort)) s.farm.produceSort = produceSort;
+    s.farm.produceGroupBySeason = typeof rfarm.produceGroupBySeason === 'boolean'
+      ? rfarm.produceGroupBySeason : rfarm.produceView === 'season';
+    for (const { id } of D.QUALITY_TIERS) {
+      const rule = rfarm.produceSales?.[id];
+      if (C.PRODUCE_SALE_RULES.some(([key]) => key === rule)) s.farm.produceSales[id] = rule;
+    }
     const ra = rfarm.auto || {};
     if (typeof ra.sfh === 'boolean') s.farm.auto.sfh = ra.sfh;
     if (typeof ra.coverAll === 'boolean') s.farm.auto.coverAll = ra.coverAll;
@@ -1937,7 +1951,7 @@
       : '';
     lastProduce = farmProduce(all);
     renderOfferings();
-    $('#farmProduce').innerHTML = sps.length || seed ? `${produceTable(all)}${stationsTable(all)}` : '';
+    $('#farmProduce').innerHTML = sps.length || seed ? `${produceTable()}${stationsTable(all)}` : '';
     $('#farmGuide').innerHTML = renderGuide(all);
     $('#farmToday').innerHTML = renderToday(all);
     $('#farmShop').innerHTML = renderShop(all);
@@ -2302,23 +2316,60 @@
     if (curSeed) for (const lot of curSeed.lots) for (const row of lot.rows) if (row.kind !== 'empty') add(row.r.crop, row.season, produce(row.r, row.season), lot.plots * row.r.itemsPerHarvest, row.r);
     return by;
   }
-  function produceTable(all) {
-    const by = lastProduce;
-    if (!by.size) return '';
-    const a = state.farm.auto;
-    const mins = minsOf(a);
+  function produceResults() {
+    const { produceSales, produceSort, produceGroupBySeason: grouped, auto } = state.farm;
+    const mins = minsOf(auto);
     const seasons = seasonsShown();
     const fmt = (n) => (n >= 10 ? money(n) : n ? n.toFixed(1) : '0');
-    const rowsHtml = [...by.values()].sort((x, y) => x.crop.name.localeCompare(y.crop.name)).map(({ crop, s, plan }) => `<tr><th class="left">${procLink(crop)}</th><td class="left best-use">${bestUse(crop, plan)}</td>${seasons.map((season) => {
-      const v = s[season];
-      if (!v) return '<td></td>';
-      const low = v.some((x, i) => mins[i] && x + 1e-9 < mins[i]);
-      const thin = !low && v.some((x, i) => mins[i] && x + 1e-9 < safeMin(mins[i]));
-      return `<td class="${low ? 'neg' : thin ? 'thin' : ''}"${thin ? ' title="Meets the minimum on average, but random quality may leave it short"' : ''}>${fmt(v[0])} <span class="hint">· ${v.slice(1).map(fmt).join(' · ')}</span></td>`;
-    }).join('')}</tr>`).join('');
+    const priceMult = state.settings.cropPrice ? 1 + D.SKILLS.cropPrice : 1;
+    const entries = [...lastProduce.values()].map(({ crop, s, plan }) => {
+      const prices = C.produceSalePrices(crop.id, produceSales);
+      const sales = Object.fromEntries(Object.entries(s).map(([season, v]) =>
+        [season, prices.reduce((sum, price, i) => sum + price * v[i + 1], 0) * priceMult]));
+      return { crop, s, plan, sales, peak: Math.max(0, ...Object.values(sales)) };
+    });
+    const orderBy = (season) => (a, b) => {
+      const diff = season ? b.sales[season] - a.sales[season] : b.peak - a.peak;
+      return (produceSort === 'sales' ? diff : 0) || a.crop.name.localeCompare(b.crop.name);
+    };
+    const row = ({ crop, s, plan, sales }, columns, duplicateOf) => {
+      const repeat = duplicateOf ? ` <span class="hint" title="Also listed in ${cap(duplicateOf)}">*</span>` : '';
+      return `<tr><th class="left" scope="row">${procLink(crop)}${repeat}</th><td class="left best-use">${bestUse(crop, plan)}</td>${columns.map((season) => {
+        const v = s[season];
+        if (!v) return '<td class="produce-items"></td><td class="produce-sales"></td>';
+        const low = v.some((x, i) => mins[i] && x + 1e-9 < mins[i]);
+        const thin = !low && v.some((x, i) => mins[i] && x + 1e-9 < safeMin(mins[i]));
+        const quality = D.QUALITY_TIERS.map((q, i) => `${q.name}: ${fmt(v[i + 1])}`).join(' · ');
+        return `<td class="produce-items${low ? ' neg' : thin ? ' thin' : ''}" title="${quality}${thin ? ' — Meets the minimum on average, but random quality may leave it short' : ''}">${fmt(v[0])}</td><td class="produce-sales">${money(sales[season])}g</td>`;
+      }).join('')}</tr>`;
+    };
+    const headers = grouped ? '<th scope="col">Items</th><th scope="col">Sales</th>'
+      : seasons.map((s) => `<th scope="col">${cap(s)} items</th><th scope="col">${cap(s)} sales</th>`).join('');
+    const body = grouped ? seasons.map((season) => {
+      const group = entries.filter(({ s }) => s[season]);
+      if (!group.length) return '';
+      return `<tbody><tr><th colspan="4" scope="rowgroup">${cap(season)}</th></tr>${group.sort(orderBy(season)).map((entry) => {
+        const first = seasons.find((s) => entry.s[s]);
+        return row(entry, [season], first === season ? null : first);
+      }).join('')}</tbody>`;
+    }).join('') : `<tbody>${entries.sort(orderBy()).map((entry) => row(entry, seasons)).join('')}</tbody>`;
+    const note = grouped ? '* Also listed in an earlier season. Each row shows harvest and sales for that season only.'
+      : produceSort === 'sales' ? 'Sorted by the highest sales in any one season, not the yearly total.' : '';
+    return `${note ? `<p class="hint">${note}</p>` : ''}
+      <div class="table-wrap"><table class="data narrow"><thead><tr><th class="left" scope="col">Crop</th><th class="left" scope="col" title="The most valuable product overall, regardless of sale rules">Best use</th>${headers}</tr></thead>${body}</table></div>`;
+  }
+
+  function produceTable() {
+    if (!lastProduce.size) return '';
+    const mins = minsOf(state.farm.auto);
+    const { produceSales, produceSort, produceGroupBySeason } = state.farm;
     return `<details class="guide produce"${produceOpen ? ' open' : ''}><summary>Expected produce per crop</summary>
-      <p class="hint">Expected items harvested each season, then of those: basic · bronze · silver · gold · osmium. Quality odds come from your seed upgrade, fertilizer and (hand harvest only) the Quality Crop skill.${mins.some(Boolean) ? ' Red: below your minimum. Orange: meets it on average but below the safety margin (aim is +10%, more for small counts, for a 95% chance).' : ''} Finishers are included.</p>
-      <div class="table-wrap"><table class="data narrow"><thead><tr><th class="left">Crop</th><th class="left" title="The most valuable product to make from it, as on the Processing tab (click the crop to see every option there)">Best use</th>${seasons.map((s) => `<th>${cap(s)}</th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table></div></details>`;
+      <p class="hint">Items are the expected harvest, including finishers. Hover over a count for the quality breakdown.${mins.some(Boolean) ? ' Red: below your minimum. Orange: meets it on average but below the safety margin.' : ''}</p>
+      <p class="hint">Estimated sales value the harvest from each season using the rules below, before costs and regardless of processing time or machine capacity. These rules don't change the farm's profit or funding estimates.</p>
+      <div class="field-row" role="group" aria-label="Sale rules by quality">${D.QUALITY_TIERS.map(({ id, name }) => `<label class="field">${name}<select data-produce-sale="${id}">${options(C.PRODUCE_SALE_RULES, produceSales[id])}</select></label>`).join('')}</div>
+      <div class="field-row"><label class="field">Sort by <select id="produceSort">${options(PRODUCE_SORTS, produceSort)}</select></label>
+        <label class="check"><input type="checkbox" id="produceGroupBySeason"${produceGroupBySeason ? ' checked' : ''}> Group by season</label></div>
+      <div id="produceResults">${produceResults()}</div></details>`;
   }
 
   // Link that opens the Processing tab showing just this item.
@@ -2774,6 +2825,15 @@
       if (e.target.matches('details.produce')) produceOpen = e.target.open;
       if (e.target.matches('details.stations')) stationsOpen = e.target.open;
     }, true);
+    $('#farmProduce').addEventListener('change', (e) => {
+      const id = e.target.dataset.produceSale;
+      if (id) farm().produceSales[id] = e.target.value;
+      else if (e.target.id === 'produceSort') farm().produceSort = e.target.value;
+      else if (e.target.id === 'produceGroupBySeason') farm().produceGroupBySeason = e.target.checked;
+      else return;
+      persist();
+      $('#produceResults').innerHTML = produceResults();
+    });
     $('#farmGuide').addEventListener('toggle', (e) => { guideOpen = e.target.open; }, true);
     $('#farmGuide').addEventListener('click', (e) => {
       const b = e.target.closest('[data-guide-mode]');
