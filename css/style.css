@@ -159,7 +159,35 @@ html[data-theme="dark"] .g-ahead { background: #2e2716; }
 .map-bar button.active { background: #1f6f5c; color: #fff; }
 .guide-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
 .guide-bar button.active { background: #1f6f5c; color: #fff; }
-.guide-daily .g-day > div { margin-top: 3px; font-size: 12.5px; }
+.guide-daily .g-day > div, .today .g-day > div { margin-top: 3px; font-size: 12.5px; }
+.today-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.today-controls input { width: 4.5em; }
+.today-body { max-width: 720px; }
+.offering { max-width: 640px; margin-bottom: 14px; }
+.offering h3 { margin: 10px 0 6px; font-size: 16px; }
+.offering.complete h3 { color: #1e8449; }
+.offering tr.offered td { color: #9aaeae; }
+#ghBest { font-size: 14px; }
+.gh-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 8px 0; }
+.gh-map { width: 100%; max-width: 460px; height: auto; display: block; }
+.gh-frame { fill: #8a6a45; }
+.gh-soil { fill: #b98d5f; stroke: #a07648; stroke-width: 0.03; }
+.gh-clear { fill: #9c8a6c; stroke: #8a785b; stroke-width: 0.03; }
+.gh-tree circle { stroke: #3d5a2a; stroke-width: 0.08; }
+.gh-swatch-tree { border-radius: 50%; }
+.gh-kinds > span { font-weight: 600; }
+#ghTable tr.gh-off td:not(:last-child) { opacity: 0.5; }
+.gh-plant rect { stroke: rgba(0, 0, 0, 0.25); stroke-width: 0.04; }
+.gh-plant text { font-size: 0.45px; text-anchor: middle; fill: #233; pointer-events: none; }
+.gh-cover { fill: none; stroke: #2b7bb9; stroke-width: 0.06; stroke-dasharray: 0.25 0.18; pointer-events: none; }
+.gh-sprinkler rect { fill: #5b6f7a; }
+.gh-sprinkler circle { fill: #9fd3ff; }
+.gh-swatch { display: inline-block; width: 0.9em; height: 0.9em; border-radius: 3px; margin-right: 6px; vertical-align: -0.1em; border: 1px solid rgba(0, 0, 0, 0.2); }
+.gh-supply { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.gh-supply-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.gh-supply-row input { width: 6em; }
+.gh-supply > button { align-self: flex-start; }
+@media (max-width: 760px) { .gh-supply-row select { max-width: 100%; } }
 .g-plants { margin: 2px 0 0 !important; padding-left: 14px !important; list-style: disc !important; }
 .guide-season .g-plants li { border-top: none; padding: 0; font-size: 12.5px; }
 .map-wrap { overflow-x: auto; padding-bottom: 4px; }
@@ -355,7 +383,6 @@ details.guide > summary:hover { background: #e3f3ee; }
   .panel { margin: 8px 8px; padding: 10px; border-radius: 8px; }
   .tabs { margin: 0 8px 4px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .tabs button { grid-column: span 2; padding: 5px 4px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
-  .tabs button:nth-last-child(-n + 2) { grid-column: span 3; }
   .tabs button.active { border-color: var(--sea); }
   .tabs + main .panel { border-top-left-radius: 8px; }
   .responsive-details > summary {
@@ -457,7 +484,8 @@ html[data-theme="dark"] details.guide > summary { background: var(--soft); }
 html[data-theme="dark"] details.guide > summary:hover { background: var(--tint); }
 html[data-theme="dark"] table.data th:first-child, html[data-theme="dark"] table.data td:first-child { background: var(--panel); }
 html[data-theme="dark"] table.data tbody tr:hover, html[data-theme="dark"] table.data.farm tr.cont td { background: #1b2a2c; }
-html[data-theme="dark"] tr.locked { color: #6b8283; }
+html[data-theme="dark"] tr.locked, html[data-theme="dark"] .offering tr.offered td { color: #6b8283; }
+html[data-theme="dark"] .offering.complete h3 { color: #5fd38d; }
 html[data-theme="dark"] td.neg, html[data-theme="dark"] .hint.neg { color: #ff7b6b; }
 html[data-theme="dark"] td.pos { color: #5fd38d; }
 html[data-theme="dark"] td.thin { color: #f0a640; }
@@ -509,3 +537,16 @@ td.best-use { white-space: normal; min-width: 220px; font-size: 13px; }
 html[data-theme="dark"] .shop-controls .seg button.active { background: #2a8a73; color: #fff; }
 html[data-theme="dark"] .farm-jump button { color: #8fdcc4; }
 html[data-theme="dark"] .farm-jump [data-jump="top"] { color: var(--muted); }
+/* Print button: just the costs, season guide and shopping plan */
+@media print {
+  body.print-plan { background: #fff; }
+  body.print-plan .topbar, body.print-plan .game-settings, body.print-plan .tabs, body.print-plan #farmSetup,
+  body.print-plan .farm-jump, body.print-plan #farmToday, body.print-plan #farmMap, body.print-plan #farmProduce,
+  body.print-plan #fruitDetails, body.print-plan #farmDetails, body.print-plan .guide-bar, body.print-plan .shop-controls,
+  body.print-plan .tab:not(#tab-farm) { display: none !important; }
+  body.print-plan #tab-farm { display: block !important; border: none; box-shadow: none; padding: 0; }
+  body.print-plan .guide-grid, body.print-plan .shop .guide-grid { display: block; }
+  body.print-plan .guide-season { break-inside: avoid; margin-bottom: 8px; overflow: visible; }
+  body.print-plan details.guide > summary { list-style: none; }
+  body.print-plan .table-wrap { overflow: visible; }
+}

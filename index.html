@@ -34,6 +34,7 @@
           <button id="btnNew" type="button" class="soft" title="Start a new farm with default settings">New</button>
           <button id="btnExport" type="button" class="soft" title="Download this farm as a file">Export</button>
           <label class="button soft" title="Load a farm from an exported file">Import<input id="fileImport" type="file" accept=".json,application/json" hidden></label>
+          <button id="btnShare" type="button" class="soft" title="Copy a link that opens this farm in another browser">Share link</button>
         </div>
       </div>
     </details>
@@ -54,6 +55,8 @@
         <label class="check" title="Single-harvest crops are replanted on harvest day while they can still mature"><input id="setReplant" type="checkbox"> Replant after harvest</label>
         <label class="check" title="Off = one fertilizer per tile lasts through replants"><input id="setReapply" type="checkbox"> Re-apply fertilizer on replant</label>
         <label class="check" title="Farming skill Quality Crop: 10% chance to harvest one quality tier higher. It only works when you harvest by hand; Auto SFH harvests don't trigger it"><input id="setQualitySkill" type="checkbox"> Quality Crop skill</label>
+        <label class="check" title="Farming skill Double Crop: 5% chance to harvest a second item, so about 5% more items. Like Quality Crop, it's only counted for hand harvests, not Auto SFH"><input id="setDoubleCrop" type="checkbox"> Double Crop skill</label>
+        <label class="check" title="Farming skill Crop Price: crops sell for 15% more. The planner also adds 15% to the processed products of crops; the game has a few exceptions"><input id="setCropPrice" type="checkbox"> Crop Price skill</label>
       </div>
     </div>
   </details>
@@ -61,7 +64,9 @@
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" data-tab="layout" title="Step 1: fit sprinklers into your field">Field layout</button>
     <button type="button" role="tab" data-tab="farm" title="Step 2: plan crops, buy seeds, plant and harvest">My farm</button>
+    <button type="button" role="tab" data-tab="greenhouse" title="Best crops for the year-round greenhouse">Greenhouse</button>
    <button type="button" role="tab" data-tab="process" title="Look up: what to make from each harvest">Processing</button>
+    <button type="button" role="tab" data-tab="offerings" title="Lake Temple offerings that take crops, and what your plan grows">Offerings</button>
     <button type="button" role="tab" data-tab="assumptions" title="Look up: crop stats, fruit trees, fertilizer and quality odds">Data</button>
   </nav>
 
@@ -153,6 +158,7 @@
           <option value="">Jump to a part of the plan</option>
         </select>
         <button type="button" class="ghost small" data-jump="farmSummary">Gold &amp; profit</button>
+        <button type="button" class="ghost small" data-jump="farmToday">Today</button>
         <button type="button" class="ghost small" data-jump="farmMap">Farm map</button>
         <button type="button" class="ghost small" data-jump="farmShop">Shopping plan</button>
         <button type="button" class="ghost small" data-jump="farmGuide">Season guide</button>
@@ -160,8 +166,10 @@
         <button type="button" class="ghost small" data-jump="fruitDetails">Seedling plots</button>
         <button type="button" class="ghost small" data-jump="farmDetails">Sprinkler details</button>
         <button type="button" class="ghost small" data-jump="top" title="Back to the settings">&uarr; Settings</button>
+        <button id="btnPrint" type="button" class="ghost small" title="Print the costs, season guide and shopping plan">Print</button>
       </nav>
       <div id="farmSummary"></div>
+      <div id="farmToday"></div>
       <div id="farmMap"></div>
       <div id="farmShop"></div>
       <div id="farmGuide"></div>
@@ -190,7 +198,7 @@
       </div>
 
       <h2>Fruit trees per year</h2>
-      <p class="hint">Fruit trees are permanent, so they're compared per year. Each takes a 5×5 area, needs no watering or fertilizer, matures 28 days after planting (plant by day 1 of the season before its own to get its first season in full), then gives 3 fruits on days 5, 9, 13, 17, 21 and 25 of its season, every year. Quality uses your Sapling upgrade and Quality Crop settings; trees above your town rank are dimmed. Fruit trees aren't planned on the farm.</p>
+      <p class="hint">Fruit trees are permanent, so they're compared per year. Each takes a 5×5 area, needs no watering or fertilizer, matures 28 days after planting (plant by day 1 of the season before its own to get its first season in full), then gives 3 fruits on days 5, 9, 13, 17, 21 and 25 of its season, every year. Quality uses your Sapling upgrade and Quality Crop settings, and sales include the Double Crop and Crop Price skills when they're ticked; trees above your town rank are dimmed. Fruit trees aren't planned on the farm.</p>
       <div class="table-wrap">
         <table id="treeTable" class="data">
           <thead><tr>
@@ -199,6 +207,15 @@
             <th title="If every fruit is processed into its most valuable product (keeping its quality), before machine costs">Processed/year</th>
             <th title="Sapling price ÷ raw sales per year">Payback (years)</th><th title="Raw sales per year ÷ the 25 tiles of its 5×5 area">Sales/tile/year</th>
           </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <h2>Giant crops</h2>
+      <p class="hint">A 3×3 patch of one of these crops, fully grown and left unharvested, has a 5% chance to turn into a giant crop. Chop it with an axe for 17–21 Basic-quality items (19 on average). It no longer needs water or its season, but a regrowing crop's patch stops regrowing. The table compares one giant crop with harvesting the same 9 tiles once at your Seed upgrade's quality; it's a lucky bonus, so the planner doesn't count on it.</p>
+      <div class="table-wrap">
+        <table id="giantTable" class="data narrow">
+          <thead><tr><th>Crop</th><th>Seasons</th><th title="19 Basic-quality items at the base sell price">Giant crop</th><th title="9 tiles harvested once at your Seed upgrade's expected quality">9 tiles harvested</th><th>Difference</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -223,6 +240,48 @@
       <h2>About the data</h2>
       <p class="hint">Crop data is for Coral Island 1.4. It was cross-checked against the official Coral Island Wiki, the Fandom wiki, Bloxodes and gemelog, and the 1.1–1.4 patch notes list no crop stat changes.
         Seedling fruits, fruit trees, ocean crops, forageables, ocean finds and animal products are all on Processing. Seasons are 28 days; a crop must be ready by day 28 of its last season.</p>
+    </section>
+    <section id="tab-greenhouse" class="tab panel">
+      <h2>Greenhouse</h2>
+      <p class="hint">The greenhouse opens once all six Crop altar offerings at the Lake Temple are done (see Offerings).       Its 14×14 = 196 soil tiles grow every crop and fruit plant in any season, so seasons don't matter there: nothing needs rotating, regrowing crops keep producing for good, and it needs no scarecrows.
+              Sam only sells seeds in their own season, so buy them then for planting later. Each crop is scored with the most profitable fertilizer Sam sells at your town rank, your Seed and Seedling upgrades, and the Farming skills ticked in Game settings, always replanting single-harvest crops. Fruit plants take a 2×2 plot each. Fruit trees need no water; while one grows nothing may stand within 2 tiles of it, so trees stand 3 tiles apart.</p>
+      <h3>Plan</h3>
+      <div class="controls">
+        <label title="Most gold fills the greenhouse with the most profitable allowed crops. At least one of each grows one of every allowed crop, then the most gold. Even mix grows the same number of each allowed crop. Steady supply grows the crops you choose in the amounts you need, all year">Goal <select id="ghGoal"></select></label>
+        <label title="Every tile is watered with the fewest sprinklers of this type: 4 Sprinkler III, 9 Sprinkler II or 25 Sprinkler I">Sprinklers <select id="ghSprinkler"></select></label>
+        <label id="ghFillWrap" title="What to grow on the tiles the chosen crops don't need">Fill the rest with <select id="ghFill"></select></label>
+        <label class="check" title="Plant a share of each crop on each of its first days, so something is ready to harvest every day instead of everything at once"><input id="ghStagger" type="checkbox"> Stagger plantings for a daily harvest</label>
+      </div>
+      <div class="controls gh-kinds" title="What the plan may grow. Untick single crops in the ranking below">
+        <span>Allow</span>
+        <label class="check"><input type="checkbox" data-gh-kind="crop"> Crops</label>
+        <label class="check"><input type="checkbox" data-gh-kind="fruit"> Fruit plants</label>
+        <label class="check"><input type="checkbox" data-gh-kind="tree"> Fruit trees</label>
+      </div>
+      <div id="ghSupply"></div>
+      <div id="ghPlan"></div>
+
+      <h3>Crop ranking</h3>
+      <div class="controls">
+        <label class="check"><input id="ghShowLocked" type="checkbox"> Show crops above my town rank</label>
+      </div>
+      <div class="table-wrap">
+        <table id="ghTable" class="data">
+          <thead><tr>
+            <th>Crop</th><th title="Seasons Sam sells the seed">Seeds sold</th><th>Rank</th><th>Fertilizer</th>
+            <th title="Harvests in the first 112 days after planting on Spring 1">Harvests, year 1</th>
+            <th title="Profit per tile in the first year, after seeds and fertilizer">Year 1/tile</th>
+            <th title="Profit per tile in each later year. Regrowing crops need no new seeds">Later years/tile</th>
+            <th title="Later-year profit if every soil tile the sprinklers leave free grows this crop (25 trees for fruit trees). Trees count the 8.4 tiles their row takes per tree">Later years, whole greenhouse</th><th title="Untick to keep it out of the plan">Use</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="tab-offerings" class="tab panel">
+      <h2>Lake Temple offerings</h2>
+      <p class="hint">The altars that take crops, from the official wiki's Lake Temple page and community offering guides. Tick items once you've offered them; ticks are saved with the farm. <em>This plan</em> shows the expected number at that quality or better that your My farm plan harvests in a year (fruit trees, forageables and products aren't planned). Normal means any quality. Finishing all six Crop altar offerings (with Essential resources and Ocean scavengables, which take no crops) unlocks the greenhouse.</p>
+      <div id="offerList"></div>
     </section>
     <section id="tab-process" class="tab panel">
       <h2>Processing values</h2>

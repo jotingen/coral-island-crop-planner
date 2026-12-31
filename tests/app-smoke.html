@@ -679,7 +679,7 @@
         tap($('#procFindNote').querySelector('[data-proc-clear]'));
         check('find bypasses the machine filter until cleared', $('#procFind').value === '' && $('#procFindNote').hidden && procCrops().length === 0, procCrops().length);
         check('produce table shows each crop\'s best use with a link', [...doc.querySelectorAll('#farmProduce details.produce td.best-use')].length > 0 && !!doc.querySelector('#farmProduce details.produce th a.proc-link'), '');
-        check('tabs follow the farm workflow', [...doc.querySelectorAll('.tabs button')].map((b) => b.dataset.tab).join() === 'layout,farm,process,assumptions', ''); }
+        check('tabs follow the farm workflow', [...doc.querySelectorAll('.tabs button')].map((b) => b.dataset.tab).join() === 'layout,farm,greenhouse,process,offerings,assumptions', ''); }
       tickMachine('__all', true);
       check('all machines restores all processing paths', procCrops().length === procList.length && melonRows().join() === melonValues.join(), '');
       tickBox('#procSeasonFilter', '__none', true);
@@ -973,6 +973,178 @@
         && [...doc.querySelectorAll('.responsive-details')].every((d) => d.open)
         && w.getComputedStyle(jumpSelect).display === 'none', '');
       check('no page errors', errors.length === 0, errors.join('; '));
+
+      // Today view: steps through the year and wraps from Winter 28 to Spring 1.
+      {
+        $('button[data-tab="farm"]').click();
+        const todaySum = () => $('#farmToday summary')?.textContent || '';
+        $('#todaySeason').value = 'winter'; fire($('#todaySeason'), 'change');
+        $('#todayDay').value = '28'; fire($('#todayDay'), 'change');
+        check('Today shows the chosen day', todaySum() === 'Today: Winter day 28', todaySum());
+        $('#farmToday [data-today-step="1"]').click();
+        check('Today steps from Winter 28 to Spring 1', todaySum() === 'Today: Spring day 1', todaySum());
+        $('#farmToday [data-today-step="-1"]').click();
+        check('Today steps back to Winter 28', todaySum() === 'Today: Winter day 28', todaySum());
+        $('#todaySeason').value = 'spring'; fire($('#todaySeason'), 'change');
+        $('#todayDay').value = '1'; fire($('#todayDay'), 'change');
+        check('Today on Spring 1 lists what to plant and buy', /Buy at Sam's/.test($('#farmToday').textContent) && $('#farmToday .today-body li'), $('#farmToday').textContent.slice(0, 200));
+        check('Today is saved with the farm', JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.today.season === 'spring', '');
+      }
+
+      // Print: the farm guide is printed with the print-plan class, then the page is restored.
+      {
+        let during = null;
+        const realPrint = w.print;
+        w.print = () => { during = { cls: doc.body.classList.contains('print-plan'), open: [...doc.querySelectorAll('#farmGuide details, #farmShop details')].every((d) => d.open) }; };
+        $('#btnPrint').click();
+        check('Print opens the guide and shopping plan in print mode', during && during.cls && during.open, JSON.stringify(during));
+        w.dispatchEvent(new w.Event('afterprint'));
+        check('Print restores the page afterwards', !doc.body.classList.contains('print-plan'), '');
+        w.print = realPrint;
+      }
+
+      // Farming skills: Crop Price adds 15% to sales, Double Crop 5% more items (hand harvest only).
+      {
+        const summary = () => $('#farmSummary').textContent;
+        const ghCell = (id, col) => Number($(`#ghTable tr[data-crop="${id}"]`).cells[col].textContent.replace(/,/g, ''));
+        $('#ghShowLocked').checked = true; fire($('#ghShowLocked'), 'change');
+        const before = ghCell('cucumber', 6);
+        const farmBefore = summary();
+        const setChk = (id, on) => { $(id).checked = on; fire($(id), 'change'); };
+        setChk('#setCropPrice', true);
+        check('Crop Price skill raises greenhouse sales by 15%', Math.abs(ghCell('cucumber', 6) / before - 1.15) < 0.01, `${before} -> ${ghCell('cucumber', 6)}`);
+        check('Crop Price skill changes the farm plan profits', summary() !== farmBefore, '');
+        setChk('#setDoubleCrop', true);
+        check('Double Crop skill adds 5% more', Math.abs(ghCell('cucumber', 6) / before - 1.15 * 1.05) < 0.01, `${before} -> ${ghCell('cucumber', 6)}`);
+        check('skills are saved', JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).settings.cropPrice === true, '');
+        setChk('#setCropPrice', false);
+        setChk('#setDoubleCrop', false);
+        check('turning the skills off restores the values', ghCell('cucumber', 6) === before, '');
+      }
+
+      // Greenhouse: every crop ranked by later-year profit, a sprinkler layout watering every tile, and a plan.
+      {
+        $('button[data-tab="greenhouse"]').click();
+        const rows = [...doc.querySelectorAll('#ghTable tbody tr')];
+        const later = rows.map((tr) => Number(tr.cells[6].textContent.replace(/,/g, '')));
+        check('Greenhouse lists land crops and fruit plants, best first', rows.length > 40 && rows.some((tr) => /seedling/.test(tr.textContent))
+          && later.every((x, i) => i === 0 || x <= later[i - 1] + 1), later.slice(0, 5).join());
+        const setSel = (sel, v) => { $(sel).value = v; fire($(sel), 'change'); };
+        // Every tile is within reach of a sprinkler, using the fewest sprinklers.
+        const covered = (r) => {
+          const sps = [...doc.querySelectorAll('#ghMap .gh-sprinkler')].map((g) => [+g.dataset.x, +g.dataset.y]);
+          for (let y = 0; y < 14; y++) for (let x = 0; x < 14; x++) if (!sps.some(([sx, sy]) => Math.abs(sx - x) <= r && Math.abs(sy - y) <= r)) return false;
+          return sps.length;
+        };
+        for (const [id, r, n] of [['I', 1, 25], ['II', 2, 9], ['III', 4, 4]]) {
+          setSel('#ghSprinkler', id);
+          check(`Greenhouse waters every tile with ${n} Sprinkler ${id}`, covered(r) === n, covered(r));
+        }
+        const best = $('#ghTable tbody tr:not(.locked)').dataset.crop;
+        const planRows = [...doc.querySelectorAll('#ghPlanTable tbody tr')];
+        check('Most gold fills the greenhouse with the best crop', planRows[0]?.dataset.crop === best
+          && planRows.reduce((t, tr) => t + Number(tr.cells[1].textContent.split(' ')[0]), 0) === 192 && $('#ghSupply').hidden, planRows.map((tr) => tr.textContent).join('|'));
+        check('staggered plantings number the planting days', doc.querySelectorAll('#ghMap .gh-plant text').length > 0, '');
+        $('#ghStagger').checked = false; fire($('#ghStagger'), 'change');
+        check('without staggering everything is planted on day 1', doc.querySelectorAll('#ghMap .gh-plant text').length === 0
+          && [...doc.querySelectorAll('#ghMap .gh-plant')].every((g) => g.dataset.day === '1'), '');
+        $('#ghStagger').checked = true; fire($('#ghStagger'), 'change');
+        // Allowed plants: only fruit trees and fruit plants, with each goal.
+        {
+          const kind = (k, on) => { const el = $(`#tab-greenhouse [data-gh-kind="${k}"]`); el.checked = on; fire(el, 'change'); };
+          const treeAt = () => [...doc.querySelectorAll('#ghMap .gh-tree')].map((g) => [+g.dataset.x, +g.dataset.y]);
+          const sps = () => [...doc.querySelectorAll('#ghMap .gh-sprinkler')].map((g) => [+g.dataset.x, +g.dataset.y]);
+          const spaced = () => treeAt().every(([x, y]) => x % 3 === 0 && y % 3 === 0 && !sps().some(([sx, sy]) => Math.abs(sx - x) <= 2 && Math.abs(sy - y) <= 2)
+            && !treeAt().some(([ox, oy]) => (ox !== x || oy !== y) && Math.abs(ox - x) <= 2 && Math.abs(oy - y) <= 2));
+          const planned = () => [...doc.querySelectorAll('#ghPlanTable tbody tr')].map((tr) => tr.dataset.crop);
+          const usable = (re) => [...doc.querySelectorAll('#ghTable tbody tr:not(.locked)')].filter((tr) => re.test(tr.cells[0].textContent)).map((tr) => tr.dataset.crop);
+          kind('crop', false);
+          const trees = usable(/fruit tree/);
+          const fruits = usable(/seedling/);
+          check('the ranking lists fruit trees and greys out turned-off crops', trees.length === 7 && $('#ghTable tr[data-crop="strawberry"]').classList.contains('gh-off'), trees.join());
+          setSel('#ghGoal', 'each');
+          check('at least one of each grows every allowed tree and fruit plant and no crops', trees.concat(fruits).every((id) => planned().includes(id))
+            && planned().every((id) => trees.includes(id) || fruits.includes(id)), planned().join());
+          check('fruit trees stand 3 tiles apart, clear of sprinklers and each other', treeAt().length >= 7 && spaced(), JSON.stringify(treeAt()));
+          setSel('#ghSprinkler', 'I');
+          const band = Math.max(...treeAt().map(([, y]) => y)) + 3;
+          let dry = 0;
+          for (let y = band; y < 14; y++) for (let x = 0; x < 14; x++) if (!sps().some(([sx, sy]) => Math.abs(sx - x) <= 1 && Math.abs(sy - y) <= 1)) dry++;
+          check('the tree rows need no water, so fewer sprinklers do', sps().length < 25 && dry === 0 && sps().every(([, y]) => y >= band), `${sps().length} sprinklers, ${dry} dry, band ${band}`);
+          setSel('#ghSprinkler', 'III');
+          setSel('#ghGoal', 'even');
+          const counts = new Map(trees.map((id) => [id, doc.querySelectorAll(`#ghMap .gh-tree[data-crop="${id}"]`).length]));
+          check('an even mix grows every allowed plant, the trees within one of each other', [...counts.values()].every((n) => n >= 1)
+            && Math.max(...counts.values()) - Math.min(...counts.values()) <= 1 && fruits.every((id) => planned().includes(id)) && spaced(), JSON.stringify([...counts]));
+          kind('fruit', false);
+          setSel('#ghGoal', 'gold');
+          check('trees alone fill the greenhouse with 25 trees and no sprinklers', treeAt().length === 25 && sps().length === 0 && spaced(), `${treeAt().length} trees, ${sps().length} sprinklers`);
+          kind('crop', true); kind('fruit', true);
+          const best = $('#ghTable tbody tr:not(.locked)').dataset.crop;
+          const use = $(`#ghTable input[data-gh-allow="${best}"]`);
+          use.checked = false; fire(use, 'change');
+          const saved = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).greenhouse;
+          check('unticking a crop keeps it out of the plan, and is saved', !planned().includes(best) && planned().length > 0 && saved.exclude.includes(best) && saved.kinds.crop, planned().join());
+          $(`#ghTable input[data-gh-allow="${best}"]`).checked = true; fire($(`#ghTable input[data-gh-allow="${best}"]`), 'change');
+        }
+        setSel('#ghGoal', 'supply');
+        $('#ghAdd').click();
+        setSel('#ghSupply [data-gh-crop="0"]', 'tomato');
+        setSel('#ghSupply [data-gh-qty="0"]', '200');
+        setSel('#ghFill', 'none');
+        const tomato = $('#ghPlanTable tr[data-crop="tomato"]');
+        const tiles = tomato && Number(tomato.cells[1].textContent);
+        check('Steady supply grows enough of the chosen crop and nothing else', tomato && parseFloat(tomato.cells[3].textContent.replace(/,/g, '')) >= 200
+          && doc.querySelectorAll('#ghPlanTable tbody tr').length === 1 && doc.querySelectorAll('#ghMap .gh-plant[data-crop="tomato"]').length === tiles
+          && /Off-season|Winter|Spring/.test(tomato.cells[5].textContent), tomato && tomato.textContent);
+        check('the greenhouse plan is saved', JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).greenhouse.supply[0].perSeason === 200, '');
+        setSel('#ghSupply [data-gh-crop="0"]', 'banana');
+        check('fruit plants take 2x2 plots', [...doc.querySelectorAll('#ghMap .gh-plant[data-crop="banana"] rect')].every((r) => Number(r.getAttribute('width')) > 1.5), '');
+        $('#ghSupply [data-gh-remove="0"]').click();
+        setSel('#ghFill', 'best');
+        setSel('#ghGoal', 'gold');
+        $('#ghShowLocked').checked = false; fire($('#ghShowLocked'), 'change');
+        check('Greenhouse hides crops above the town rank', ![...doc.querySelectorAll('#ghTable tbody tr')].some((tr) => tr.classList.contains('locked')), '');
+      }
+
+      // Offerings: altars with crops, ticks saved, and what the plan grows.
+      {
+        $('button[data-tab="offerings"]').click();
+        const secs = [...doc.querySelectorAll('#offerList .offering')];
+        check('Offerings lists the seven crop offerings', secs.length === 7 && /Spring Sesajen/.test(secs[0].textContent) && /any 5 of 8/.test(secs[4].textContent), secs.length);
+        const box = secs[0].querySelector('input[data-offer]');
+        box.checked = true; fire(box, 'change');
+        check('ticking an offering item is saved', JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).offerings.done.includes(box.dataset.offer)
+          && /1 of 5/.test($('#offerList .offering h3').textContent), $('#offerList .offering h3').textContent);
+        const cells = [...doc.querySelectorAll('#offerList tbody tr')].map((tr) => tr.cells[4]);
+        check('offerings show plan counts for crops and "not planned" for forageables',
+          cells.some((td) => /^[\d.,]+$/.test(td.textContent)) && /not planned/.test(secs[0].querySelectorAll('tbody tr')[3].textContent), '');
+        const b2 = $('#offerList input[data-offer]');
+        b2.checked = false; fire(b2, 'change');
+        check('unticking removes it', JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).offerings.done.length === 0, '');
+      }
+
+      check('Data lists the 8 giant crops', doc.querySelectorAll('#giantTable tbody tr').length === 8, doc.querySelectorAll('#giantTable tbody tr').length);
+
+      // Share link: copies a #farm= link that opens the same farm.
+      {
+        $('button[data-tab="farm"]').click();
+        let url = '';
+        Object.defineProperty(w.navigator, 'clipboard', { configurable: true, value: { writeText: async (u) => { url = u; } } });
+        $('#btnShare').click();
+        await waitFor(() => url);
+        check('Share link copies a #farm= link', /#farm=[zj][\w-]+$/.test(url), url.slice(0, 80));
+        const setChk = (id, on) => { $(id).checked = on; fire($(id), 'change'); };
+        setChk('#setCropPrice', true);
+        w.location.hash = url.slice(url.indexOf('#'));
+        await waitFor(() => !w.location.hash && !$('#setCropPrice').checked);
+        check('opening a share link loads that farm and clears the link', !$('#setCropPrice').checked && !w.location.hash
+          && /Opened shared farm/.test($('#status').textContent), $('#status').textContent);
+        w.location.hash = '#farm=zbroken';
+        await waitFor(() => /Share link failed/.test($('#status').textContent));
+        check('a damaged share link is reported', /Share link failed/.test($('#status').textContent), $('#status').textContent);
+      }
+      check('no page errors after the new features', errors.length === 0, errors.join('; '));
 
       // Save versions: older saves are upgraded (originals backed up), newer ones are left alone.
       tickMachine('__none', true);

@@ -99,9 +99,13 @@
 
     result.harvests = result.harvestDays.map((d) => toSeasonDay(seasons, d));
     const qFert = fert.kind === 'quality' ? fert.id : 'none';
+    // Farming skills: Double Crop (5% chance of a second item) and Crop Price (+15% sale price, also on
+    // most products made from the crop). Both are folded into the expected value of one harvested item.
+    result.yieldMult = opts.doubleCrop ? 1 + D.SKILLS.doubleCrop : 1;
+    const valueMult = result.yieldMult * (opts.cropPrice ? 1 + D.SKILLS.cropPrice : 1);
     result.qualityOdds = qualityOdds(seedUpgrade, qFert, opts.qualitySkill);
-    result.pricePerItem = expectedPrice(crop.sell, seedUpgrade, qFert, opts.qualitySkill);
-    result.priceVar = priceVariance(crop.sell, seedUpgrade, qFert, opts.qualitySkill);
+    result.pricePerItem = expectedPrice(crop.sell, seedUpgrade, qFert, opts.qualitySkill) * valueMult;
+    result.priceVar = priceVariance(crop.sell, seedUpgrade, qFert, opts.qualitySkill) * valueMult * valueMult;
     // For reference only (processing stations): the crop's most valuable artisan product.
     result.procPlan = sellPlan(crop.id, 'best');
     const plot = crop.plotTiles || 1;
@@ -113,7 +117,7 @@
     result.cost = cost * tiles;
     result.profit = result.revenue - result.cost;
     // If every item became its best product (same quality as the crop), before machine costs.
-    result.procPricePerItem = expectedPrice(result.procPlan.prices, seedUpgrade, qFert, opts.qualitySkill);
+    result.procPricePerItem = expectedPrice(result.procPlan.prices, seedUpgrade, qFert, opts.qualitySkill) * valueMult;
     const procPerTile = (revenue * result.procPricePerItem) / (result.pricePerItem || 1) - cost;
     result.procProfit = procPerTile * tiles;
     result.daysUsed = lastDay - day + 1;

@@ -426,8 +426,40 @@
     { id: 'III', name: 'Sprinkler III (9×9)', tiles: 80 },
   ];
 
+  // Farming mastery skills used by the planner (official wiki "Mastery"): Double Crop, a 5% chance of a
+  // second item, and Crop Price, +15% sale price. Like Quality Crop, Double Crop is counted for hand
+  // harvests only.
+  const SKILLS = { doubleCrop: 0.05, cropPrice: 0.15 };
+
+  // Greenhouse (official wiki "Greenhouse"): 14x14 soil tiles, crops grow in any season and regrowing
+  // crops keep producing through season changes. Unlocked by completing the Lake Temple's Crop altar.
+  const GREENHOUSE = { tiles: 196, days: SEASON_DAYS * SEASONS.length };
+
+  // Lake Temple offerings that take crops (official wiki "Lake Temple", community offering guides).
+  // need: how many of the items have to be offered (all, unless a number). Items: [id, qty, min quality]
+  // or [null, qty, quality, name] for products. Ids are item ids on the Processing tab.
+  const OFFERING_ROWS = [
+    ['Crop altar', 'Spring Sesajen', 0, '8 Sugarcane seeds', [['turnip'], ['carrot'], ['daisy'], ['forage-wasabi'], ['forage-morel']]],
+    ['Crop altar', 'Summer Sesajen', 0, '8 Tomato seeds', [['blueberry'], ['hot-pepper'], ['sunflower', 1, 'bronze'], ['forage-shallot'], ['forage-hibiscus']]],
+    ['Crop altar', 'Fall Sesajen', 0, '8 Barley seeds', [['pumpkin'], ['rice', 1, 'bronze'], ['orchid'], ['forage-black-trumpet'], ['forage-fig']]],
+    ['Crop altar', 'Winter Sesajen', 0, '8 Tea seeds', [['forage-brussel-sprouts'], ['forage-kale'], ['forage-rose-hip'], ['snowdrop'], ['tea-leaf', 1, 'bronze']]],
+    ['Advanced altar', 'Fruit plant', 5, 'Sprinkler II', [['rambutan', 1, 'silver'], ['tree-durian', 1, 'silver'], ['tree-mango', 1, 'silver'], ['dragonfruit', 1, 'silver'],
+      ['tree-apple', 1, 'silver'], ['lemon', 1, 'silver'], ['tree-almond', 1, 'silver'], ['cocoa-bean', 1, 'silver']]],
+    ['Rare altar', 'Rare crops', 0, 'Sprinkler III', [['snowdrop', 1, 'osmium'], ['coffee-bean', 1, 'osmium'], ['garlic', 1, 'osmium'], ['cotton', 1, 'osmium'], ['cactus-flower', 1, 'osmium']]],
+    ['Guardian altar', 'King Tan', 0, 'King Tan outfit', [[null, 8, 'basic', 'Durian jam'], [null, 8, 'basic', 'Mangosteen jam'], ['lychee', 8], ['tree-mango', 8]]],
+  ];
+  const OFFERINGS = OFFERING_ROWS.map(([altar, name, need, reward, items]) => ({
+    id: slug(`${altar} ${name}`), altar, name, need, reward,
+    items: items.map(([id, qty, quality, label]) => ({ id, qty: qty || 1, quality: quality || 'basic', name: label })),
+  }));
+
+  // Giant crops (official wiki "Crop"): a 3x3 patch of one of these, fully grown and left unharvested, has a
+  // 5% chance to turn into a giant crop. Chopped with an axe it drops 17-21 Basic-quality items.
+  const GIANT_CROPS = { ids: ['bell-pepper', 'cotton', 'potato', 'pumpkin', 'red-cabbage', 'starfruit', 'strawberry', 'watermelon'], chance: 0.05, min: 17, max: 21 };
+
   const DATA = {
     SEASONS, SEASON_DAYS, RANKS, QUALITY_TIERS, QUALITY_ODDS, QUALITY_ODDS_ESTIMATED, SEED_UPGRADES, FERTILIZERS, CROPS, SPRINKLERS, PROCESSING,
+    SKILLS, GREENHOUSE, OFFERINGS, GIANT_CROPS,
     CROPS_BY_ID: Object.fromEntries(CROPS.map((c) => [c.id, c])),
     SEEDLING_FRUITS, FORAGEABLES, FRUIT_TREES, PROCESS_ITEMS, PROCESS_GROUPS, PROCESS_TAB_ITEMS, SHOP_ORDER, CHEST_ITEM_ORDER, SHOP_SEED_SEASON,
     PROCESS_ITEMS_BY_ID: Object.fromEntries(PROCESS_TAB_ITEMS.map((c) => [c.id, c])),
