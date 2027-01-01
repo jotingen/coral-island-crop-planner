@@ -64,7 +64,7 @@
 
   // goal: focus (see GOALS). minYield: meet `min`, per crop per season expected items of each quality.
   function defaultAuto() {
-    return { sfh: true, fertilizer: 'best', goal: 'profit', valueBy: 'raw', coverAll: true, minYield: false, fillFrom: 'top', yearlyBreakEven: false, yearlySavings: true, selfFund: true, carry: false, fillAll: true, min: { basic: 0, bronze: 0, silver: 0, gold: 0, osmium: 0 } };
+    return { sfh: true, fertilizer: 'best', goal: 'profit', valueBy: 'raw', coverAll: true, minYield: false, fillFrom: 'top', yearlyBreakEven: false, yearlySavings: true, selfFund: true, carry: false, syncAsap: false, fillAll: true, min: { basic: 0, bronze: 0, silver: 0, gold: 0, osmium: 0 } };
   }
 
   const GOALS = ['profit', 'labor', 'even'];
@@ -145,7 +145,7 @@
     const t = D.SPRINKLERS.find((x) => x.id === type) || D.SPRINKLERS[2];
     return {
       id: newId(), name, type: t.id, tiles: t.tiles, sfh: true, off: false, g: '', x: 0, y: 0,
-      seasons: Object.fromEntries(D.SEASONS.map((s) => [s, { cropId: '', fertilizer: 'none', fillerId: '', starters: [], span: false }])),
+      seasons: Object.fromEntries(D.SEASONS.map((s) => [s, { cropId: '', fertilizer: 'none', fillerId: '', starters: [], span: false, cut: false }])),
     };
   }
 
@@ -169,6 +169,7 @@
         sp.seasons[s].starters = v.starters.filter((id) => { const c = D.CROPS_BY_ID[id]; return c && !c.regrow && c.seasons.includes(s); }).slice(0, 8);
       }
       sp.seasons[s].span = v.span === true;
+      sp.seasons[s].cut = v.cut === true;
     }
     return sp;
   }
@@ -225,6 +226,7 @@
     if (typeof ra.yearlyBreakEven === 'boolean') s.farm.auto.yearlyBreakEven = ra.yearlyBreakEven;
     if (typeof ra.yearlySavings === 'boolean') s.farm.auto.yearlySavings = ra.yearlySavings;
     if (typeof ra.carry === 'boolean') s.farm.auto.carry = ra.carry;
+    if (typeof ra.syncAsap === 'boolean') s.farm.auto.syncAsap = ra.syncAsap;
     if (typeof ra.fillAll === 'boolean') s.farm.auto.fillAll = ra.fillAll;
     if (ra.fertilizer === 'best' || D.FERTILIZERS.some((f) => f.id === ra.fertilizer)) s.farm.auto.fertilizer = ra.fertilizer;
     if (GOALS.includes(ra.goal)) s.farm.auto.goal = ra.goal;
@@ -546,8 +548,12 @@
   // Regrowing crops (Hot pepper) carry on into their next season. Single-harvest crops that also grow in
   // the next season (e.g. Snowdrop, Winter -> Spring) only do so when `span` is set for that planting,
   // so sprinklers otherwise keep the usual season cadence.
-  const maxSeasonsFor = (crop, season, span) => (crop.regrow || span ? seasonsLeft(season) : 1);
-  const canSpan = (crop, season) => !crop.regrow && C.lifeSeasons(crop, season, seasonsLeft(season)).length > 1;
+  // Seasons whose crops are pulled up at the end while auto-plan runs, so nothing carries into a season
+  // that should match the yearly plan (fund.sync) except what the yearly plan carries into it.
+  let cutSeasons = new Set();
+  // cut: pulled up at the end of the season, like the yearly plan does (see cutSeasons).
+  const maxSeasonsFor = (crop, season, span, cut = cutSeasons.has(season)) => (!cut && (crop.regrow || span) ? seasonsLeft(season) : 1);
+  const canSpan = (crop, season) => !crop.regrow && !cutSeasons.has(season) && C.lifeSeasons(crop, season, seasonsLeft(season)).length > 1;
 
   // Sequential crops: single-harvest crops grown one after another before a sprinkler's main crop, each
   // planted once on the previous one's harvest day. Crops that regrow only ever go last (as the main
@@ -569,9 +575,9 @@
   // Scores a crop started on the first day of `season` (after its sequential crops, if any). Visits = days
   // you must act: one SFH load per crop (finisher seeds go in at the same time), or every plant/harvest day
   // when tending by hand.
-  function candidate(crop, season, opts, sfh, span = false, starters = []) {
+  function candidate(crop, season, opts, sfh, span = false, starters = [], cut = cutSeasons.has(season)) {
     const st = starterRuns(starters, season, opts);
-    const r = C.simulate(crop, Object.assign({ season, day: st.day, maxSeasons: maxSeasonsFor(crop, season, span) }, opts));
+    const r = C.simulate(crop, Object.assign({ season, day: st.day, maxSeasons: maxSeasonsFor(crop, season, span, cut) }, opts));
     if (!r.harvestDays.length) return null;
     const filler = C.fillerOptions(r, allowedCrops(), opts, seedBuyable)[0] || null;
     const runs = st.runs.map((x) => x.r).concat([r], filler ? [filler.r] : []);
@@ -580,7 +586,7 @@
     const visits = sfh ? 1 : runs.reduce((t, x) => t + acts(x), 0);
     const goal = state.farm.auto.goal;
     const score = goal === 'labor' ? gold / visits : gold / r.seasons.length;
-    return { crop, r, filler, starters: st.runs, gold, visits, score, span: span && r.seasons.length > 1 };
+    return { crop, r, filler, starters: st.runs, gold, visits, score, span: span && r.seasons.length > 1, cut: !!cut && C.lifeSeasons(crop, season, seasonsLeft(season)).length > 1 };
   }
   // Crops a pick is planted for: its sequential crops and the main crop (not the finisher).
   const pickCrops = (p) => (p.starters || []).map((x) => x.crop).concat([p.crop]);
@@ -732,6 +738,12 @@
   }
 
   function autoPlan(sps = activeSps(), fund = {}) {
+    const prev = cutSeasons;
+    const seq = planOrder();
+    cutSeasons = new Set(fund.sync ? seq.filter((s, i) => fund.sync.want.includes(seq[i + 1])) : []);
+    try { return autoPlanRun(sps, fund); } finally { cutSeasons = prev; }
+  }
+  function autoPlanRun(sps, fund) {
     let gold = fund.gold == null ? Infinity : fund.gold;
     const ledger = {};
     const poor = {};
@@ -740,7 +752,7 @@
     const mins = fund.profitFirst ? [] : minsOf(a).map(safeMin);
     const wantMin = mins.some(Boolean);
     const cover = !fund.profitFirst && (a.coverAll || mode === 'even');
-    for (const sp of sps) for (const s of D.SEASONS) Object.assign(sp.seasons[s], { cropId: '', fillerId: '', starters: [], span: false });
+    for (const sp of sps) for (const s of D.SEASONS) Object.assign(sp.seasons[s], { cropId: '', fillerId: '', starters: [], span: false, cut: false });
     const order = fillOrder(sps);
     const avgTiles = sps.reduce((t, sp) => t + sp.tiles, 0) / Math.max(1, sps.length);
     const busy = new Map(); // sprinkler id -> { seasons, cropId, pick } for carried crops
@@ -827,21 +839,127 @@
         gold = (keep ? leftover : 0) + safe - cost;
       }
     };
+    // Matching the yearly plan (fund.sync = { layout, want }): layout.cfg[sprinkler id][season] is the
+    // yearly plan's crop, layout.carried[season] the crops it has carried into that season.
+    const sync = fund.sync;
+    const synced = {};
+    const syncWhy = {};
+    const carriedBy = {};
+    const syncPicks = new Map();
+    // keep: it carries into the next season like the yearly plan's; otherwise it's pulled up at the end.
+    const syncPick = (cfg, season, keep) => {
+      const key = [season, keep, cfg.cropId, cfg.fertilizer, cfg.span].concat(cfg.starters || []).join('|');
+      if (!syncPicks.has(key)) {
+        const crop = D.CROPS_BY_ID[cfg.cropId];
+        const starters = cfg.starters || [];
+        let p = crop && plantable(crop, season) ? candidate(crop, season, farmOpts({ tiles: 1, sfh: a.sfh }, cfg.fertilizer), a.sfh, !!cfg.span, starters, !keep) : null;
+        if (p && p.starters.length !== starters.length) p = null;
+        if (p) p.fert = cfg.fertilizer;
+        syncPicks.set(key, p);
+      }
+      return syncPicks.get(key);
+    };
+    const place = (sp, p, season) => {
+      const cfg = sp.seasons[season];
+      cfg.cropId = p.crop.id;
+      cfg.fertilizer = p.fert;
+      cfg.fillerId = p.filler ? p.filler.crop.id : '';
+      cfg.starters = (p.starters || []).map((x) => x.crop.id);
+      cfg.span = !!p.span;
+      cfg.cut = !!p.cut;
+      busy.set(sp.id, { start: season, seasons: p.r.seasons.slice(1), cropId: p.crop.id, pick: p });
+    };
+    // Plants the season like the yearly plan, or returns why it can't: 'carried' (different crops carried
+    // in), 'crop' (a crop can't be planted then), 'gold' (not enough gold).
+    const trySync = (season, carried, free, left, costOf) => {
+      const L = sync.layout;
+      const tc = L.carried[season] || {};
+      if (carried.length !== Object.keys(tc).length || carried.some((sp) => tc[sp.id] !== busy.get(sp.id).cropId)) {
+        const name = (id) => (D.CROPS_BY_ID[id] ? D.CROPS_BY_ID[id].name : id);
+        const want = [...new Set(Object.entries(tc).filter(([id, c]) => !busy.has(id) || busy.get(id).cropId !== c).map(([, c]) => name(c)))];
+        const extra = [...new Set(carried.filter((sp) => tc[sp.id] !== busy.get(sp.id).cropId).map((sp) => name(busy.get(sp.id).cropId)))];
+        return { why: 'carried', want, extra };
+      }
+      const out = [];
+      let cost = 0;
+      for (const sp of free) {
+        const cfg = L.cfg[sp.id] && L.cfg[sp.id][season];
+        if (!cfg) return { why: 'layout' };
+        if (!cfg.cropId) continue;
+        // The last season's next one is next year's first; the first year's numbers still stop at its end.
+        const nx = seq[(seq.indexOf(season) + 1) % seq.length];
+        const p = syncPick(cfg, season, !!(L.carried[nx] && L.carried[nx][sp.id] === cfg.cropId));
+        if (!p) {
+          const crop = D.CROPS_BY_ID[cfg.cropId];
+          const unsold = (cfg.starters || []).concat(cfg.cropId).map((id) => D.CROPS_BY_ID[id]).find((c) => c && !plantable(c, season));
+          return unsold ? { why: 'seeds', crop: unsold.name } : { why: 'crop', crop: crop ? crop.name : cfg.cropId };
+        }
+        cost += costOf(p, sp);
+        out.push([sp, p]);
+      }
+      if (cost > left + 1e-6) return { why: 'gold', need: cost };
+      // Last season: whatever the yearly plan carries into next year's first season has to be planted now
+      // on the same sprinkler and able to grow on into it, or next year doesn't start on the yearly plan.
+      if (season === seq[seq.length - 1]) {
+        const first = seq[0];
+        const into = L.carried[first] || {};
+        const lost = Object.entries(into).filter(([id, c]) => {
+          const hit = out.find(([sp]) => sp.id === id);
+          return !hit || hit[1].crop.id !== c || !C.lifeSeasons(hit[1].crop, season, 2).includes(first);
+        }).map(([, c]) => (D.CROPS_BY_ID[c] ? D.CROPS_BY_ID[c].name : c));
+        if (lost.length) return { why: 'boundary', crops: [...new Set(lost)], into: first };
+      }
+      for (const [sp, p] of out) place(sp, p, season);
+      return null;
+    };
     for (const season of seq) {
       skipped[season] = [];
       short[season] = [];
       poor[season] = { empty: 0, changed: 0, missing: [] };
       const carried = sps.filter((sp) => busy.has(sp.id) && busy.get(sp.id).seasons.includes(season));
+      carriedBy[season] = Object.fromEntries(carried.map((sp) => [sp.id, busy.get(sp.id).cropId]));
       const growing = new Set(carried.map((sp) => busy.get(sp.id).cropId));
-      const free = sps.filter((sp) => !carried.includes(sp)).sort((p, q) => p.tiles - q.tiles || order.get(q.id) - order.get(p.id));
-      const cands = candsBy[season];
-      free.forEach((sp) => busy.delete(sp.id));
-      if (!cands.length || !free.length) { settle(season); continue; }
+      const free0 = sps.filter((sp) => !carried.includes(sp)).sort((p, q) => p.tiles - q.tiles || order.get(q.id) - order.get(p.id));
+      free0.forEach((sp) => busy.delete(sp.id));
       const committedCost = (s) => (seed ? seed.of(s).cost : 0) + sps.reduce((t, sp) => {
         const b = busy.get(sp.id);
         return t + (b?.seasons.includes(s) ? pickMoney(b.pick, s).cost * sp.tiles : 0);
       }, 0);
       let left = Math.min(gold, fund.seasonCaps?.[season] ?? Infinity) - committedCost(season);
+      // fund.firstDay: the first season's gold only buys the first planting; replants and finishers are
+      // paid from that season's harvests.
+      const firstOnly = fund.firstDay && season === seq[0];
+      const costOf = (x, sp) => (firstOnly
+        ? (x.r.plantDays.length ? x.r.crop.seed + (x.r.fertilizer.kind !== 'none' ? x.r.fertilizer.cost : 0) : 0)
+        : pickMoney(x, season).cost) * sp.tiles;
+
+      // fund.sync: plant this season exactly like the yearly plan when it can, so the farm is on the
+      // yearly schedule from here on.
+      if (sync && sync.want.includes(season)) {
+        const why = trySync(season, carried, free0, left, costOf);
+        if (!why) { synced[season] = true; settle(season); continue; }
+        syncWhy[season] = why;
+      }
+      // The season before one that should match: plant the yearly plan's crops that carry into it on the
+      // same sprinklers, and carry nothing else into it.
+      let free = free0;
+      const nextS = seq[seq.indexOf(season) + 1];
+      const prep = sync && nextS && sync.want.includes(nextS);
+      if (prep) {
+        const tc = sync.layout.carried[nextS] || {};
+        free = [];
+        for (const sp of free0) {
+          const cfg = tc[sp.id] && sync.layout.cfg[sp.id] && sync.layout.cfg[sp.id][season];
+          const p = cfg && cfg.cropId === tc[sp.id] ? syncPick(cfg, season, true) : null;
+          if (p && p.r.seasons.includes(nextS) && costOf(p, sp) <= left + 1e-6) {
+            place(sp, p, season);
+            left -= costOf(p, sp);
+            growing.add(p.crop.id);
+          } else free.push(sp);
+        }
+      }
+      const cands = candsBy[season];
+      if (!cands.length || !free.length) { settle(season); continue; }
 
       const have = new Map(); // crop id -> expected produce this season
       const addYield = (p, tiles) => {
@@ -909,12 +1027,6 @@
       // mode's crop (regrowing crops buy seeds once, so they usually win). Each sprinkler takes the crop
       // with the best profit - lambda * cost (or stays empty); lambda is raised until it fits the budget,
       // then leftover gold upgrades the nearest sprinklers.
-      // fund.firstDay: the first season's gold only buys the first planting; replants and finishers are
-      // paid from that season's harvests.
-      const firstOnly = fund.firstDay && season === seq[0];
-      const costOf = (x, sp) => (firstOnly
-        ? (x.r.plantDays.length ? x.r.crop.seed + (x.r.fertilizer.kind !== 'none' ? x.r.fertilizer.cost : 0) : 0)
-        : pickMoney(x, season).cost) * sp.tiles;
       const pool = cands.concat(cheapBy[season]);
       const keepFull = fillAll && !(season === seq[0] && Number.isFinite(fund.gold));
       const bestForGold = (fill, budget, anyLength) => {
@@ -998,6 +1110,7 @@
         cfg.fillerId = p.filler ? p.filler.crop.id : '';
         cfg.starters = (p.starters || []).map((x) => x.crop.id);
         cfg.span = !!p.span;
+        cfg.cut = !!p.cut;
         busy.set(sp.id, { start: season, seasons: p.r.seasons.slice(1), cropId: p.crop.id, pick: p });
         addYield(p, sp.tiles);
       });
@@ -1016,7 +1129,7 @@
     }
     // Gold for the season after the last one, minus what it has to pay for.
     const end = gold - (fund.tailCost != null ? fund.tailCost : ledger[seq[0]] ? ledger[seq[0]].cost : 0);
-    return { skipped, short, ledger, poor, end };
+    return { skipped, short, ledger, poor, end, synced, syncWhy, carried: carriedBy };
   }
 
   // When nothing can grow in a season, reserve the next planting's supplies from the last growing
@@ -1079,6 +1192,29 @@
     return { ...run(best.caps, best.profitFirst), adjusted: Object.keys(best.caps).length > 0, profitFirst: best.profitFirst };
   }
 
+  // Why a season can't be planted like the yearly plan (see trySync in autoPlan).
+  function syncReason(season, w) {
+    if (w.why === 'gold') return `there isn't enough gold for its crops (${money(w.need)})`;
+    if (w.why === 'carried') {
+      const from = cap(prevSeason(season));
+      if (w.want && w.want.length) return `the yearly plan has ${w.want.join(', ')} growing on from ${from}`;
+      return `${(w.extra || []).join(', ') || 'a crop'} is still growing from ${from}`;
+    }
+    if (w.why === 'seeds') return `its ${w.crop} seeds can't be bought in time (see Seeds bought before the start)`;
+    if (w.why === 'crop') return `${w.crop} can't be harvested in time`;
+    if (w.why === 'boundary') return `${w.crops.join(', ')} can't be left growing into next ${cap(w.into)} like the yearly plan`;
+    return 'the sprinklers differ';
+  }
+
+  // Index in planOrder() of the season from which a fresh start's plan matches the yearly plan to the end of
+  // its first year (4: its last season doesn't, so the next year won't carry straight on).
+  function syncFrom(result) {
+    const seq = planOrder();
+    let i = seq.length;
+    while (i > 0 && result.synced && result.synced[seq[i - 1]]) i--;
+    return i;
+  }
+
   // A fresh start has different gold limits: its starting gold pays for the
   // start season, and with "Each season pays for the next" every season's profit pays for the next one's
   // supplies, ending with the yearly plan's start season so you can switch to it next year.
@@ -1086,14 +1222,17 @@
     if (!freshStart()) return state.farm.auto.yearlyBreakEven ? planYearly(sps) : autoPlan(sps);
     const a = state.farm.auto;
     const st = state.farm.start;
-    const fund = { gold: st.gold > 0 ? st.gold : Infinity, rampUp: false, firstDay: st.goldFor === 'firstDay' };
+    const seq = planOrder();
+    // The first year works toward the yearly plan: its last season (or, with "as soon as possible", every
+    // season) is planted like the yearly plan when it can be, so the next year carries straight on.
+    const sync = { layout: yearlyLayout(), want: a.syncAsap ? seq.slice() : seq.slice(-1) };
+    const fund = { gold: st.gold > 0 ? st.gold : Infinity, rampUp: false, firstDay: st.goldFor === 'firstDay', sync };
     if (!a.selfFund) return autoPlan(sps, fund);
     Object.assign(fund, { payNext: true, carry: a.carry, keepFirst: true, tailCost: yearlyStartCost() });
     // Each season's budget already comes from the one before, but crops carried into the next season
     // (e.g. Snowdrop from Winter into Spring) and seedling plots commit its supplies before its profit is
     // known. Where a season can't pay for the next one, cap the next season at what it can pay and plan
     // again, so carried crops only go ahead when they are paid for.
-    const seq = planOrder();
     const seed = seedlingRows();
     // Same test as the cost table: each season's profit after the next season's supplies can't go below
     // 0, with or without savings carried (savings are kept, not spent on a season the one before can't
@@ -1127,7 +1266,8 @@
         const result = run(caps);
         const { short, avail, endShort } = check(result.ledger);
         const profit = profitOf(result.ledger);
-        if (!best || short < best.short - 1e-6 || (Math.abs(short - best.short) <= 1e-6 && (endShort < best.endShort - 1 || (endShort <= best.endShort + 1 && profit > best.profit)))) best = { caps, limits, short, endShort, profit, cost: result.ledger, missing: Object.fromEntries(seq.map((s) => [s, result.poor[s].missing.length + result.skipped[s].length])) };
+        const off = syncFrom(result);
+        if (!best || off < best.off || (off === best.off && short < best.short - 1e-6) || (off === best.off && (Math.abs(short - best.short) <= 1e-6 && (endShort < best.endShort - 1 || (endShort <= best.endShort + 1 && profit > best.profit))))) best = { caps, limits, off, short, endShort, profit, cost: result.ledger, missing: Object.fromEntries(seq.map((s) => [s, result.poor[s].missing.length + result.skipped[s].length])) };
         if (!short && (!caps || Object.entries(caps).every(([s, v]) => Math.min(avail[s] ?? v, limits[s] ?? Infinity) <= v + 0.5))) break;
         // Cap the short seasons, and move earlier caps to what their season can now pay for.
         const nextCaps = { ...limits };
@@ -1149,7 +1289,7 @@
       // leaves the fewest seasons short (then the yearly plan's supplies at the end covered, then the most
       // profit), as long as no season drops more of the crops the plan has to grow.
       const missing0 = best.missing;
-      const better = (x, y) => x.short < y.short - 1 || (x.short <= y.short + 1
+      const better = (x, y) => x.off < y.off || (x.off === y.off && x.short < y.short - 1) || (x.off === y.off && x.short <= y.short + 1
         && (x.endShort < y.endShort - 1 || (x.endShort <= y.endShort + 1 && x.profit > y.profit + 1)));
       for (let round = 0; round < 3; round++) {
         let moved = false;
@@ -1169,9 +1309,9 @@
     // Build up gold only when growing the required crops keeps the farm from paying its way into the
     // yearly cadence: it has to leave fewer seasons short, or end the year closer to the yearly plan.
     let pick = plan(false);
-    if (pick.best.short > 1 || pick.best.endShort > 1) {
+    if (pick.best.short > 1 || pick.best.endShort > 1 || pick.best.off >= seq.length) {
       const up = plan(true);
-      if (up.best.short < pick.best.short - 1 || (up.best.short <= pick.best.short + 1 && up.best.endShort < pick.best.endShort - 1)) pick = up;
+      if (up.best.off < pick.best.off || (up.best.off === pick.best.off && (up.best.short < pick.best.short - 1 || (up.best.short <= pick.best.short + 1 && up.best.endShort < pick.best.endShort - 1)))) pick = up;
     }
     fund.rampUp = pick.ramp;
     const { best, free } = pick;
@@ -1184,11 +1324,15 @@
 
   // Gold the yearly (Running for years) plan spends on the fresh start's season, i.e. what the end of
   // the first year has to cover to carry on with the yearly cadence. Dry run on copies, cached.
-  let cadenceCache = { key: '', cost: 0 };
-  function yearlyStartCost() {
+  let cadenceCache = { key: '', cost: 0, layout: null };
+  const yearlyStartCost = () => yearlyCadence().cost;
+  // The yearly plan's crops per sprinkler and season, and what it carries into each season.
+  const yearlyLayout = () => yearlyCadence().layout;
+  function yearlyCadence() {
     const st = state.farm.start;
     const sps = activeSps();
-    const key = JSON.stringify([state.settings, state.farm.auto, state.farm.fruit, st.season, sps.map((sp) => [sp.tiles, sp.sfh])]);
+    const auto = Object.assign({}, state.farm.auto, { syncAsap: false });
+    const key = JSON.stringify([state.settings, auto, state.farm.fruit, state.farm.groups, st.season, sps.map((sp) => [sp.id, sp.g, sp.x, sp.y, sp.tiles, sp.sfh])]);
     if (cadenceCache.key !== key) {
       const copies = sps.map((sp) => Object.assign({}, sp, { seasons: Object.fromEntries(D.SEASONS.map((s) => [s, Object.assign({}, sp.seasons[s])])) }));
       const mode = st.mode;
@@ -1198,10 +1342,11 @@
       const a = state.farm.auto;
       try {
         const plan = a.selfFund ? planYearly(copies, { savings: a.carry }) : planFunded(copies);
-        cadenceCache = { key, cost: plan.ledger[st.season].cost };
+        const cfg = Object.fromEntries(copies.map((sp) => [sp.id, sp.seasons]));
+        cadenceCache = { key, cost: plan.ledger[st.season].cost, layout: { cfg, carried: plan.carried } };
       } finally { st.mode = mode; }
     }
-    return cadenceCache.cost;
+    return cadenceCache;
   }
 
   // Fewest sprinklers (of `tiles` tiles each) that let auto-plan grow every crop each season and reach
@@ -1289,7 +1434,7 @@
       }
       const opts = farmOpts(sp, cfg.fertilizer);
       const st = starterRuns(cfg.starters, season, opts);
-      carry = { start: season, cfg, opts, starters: st.runs, r: C.simulate(crop, Object.assign({ season, day: st.day, maxSeasons: maxSeasonsFor(crop, season, cfg.span) }, opts)) };
+      carry = { start: season, cfg, opts, starters: st.runs, r: C.simulate(crop, Object.assign({ season, day: st.day, maxSeasons: maxSeasonsFor(crop, season, cfg.span, !!cfg.cut) }, opts)) };
       rows.push(Object.assign({ season, kind: 'start' }, sliceRow(sp, carry, season)));
     }
     for (const row of rows) {
@@ -1872,6 +2017,9 @@
     const safeFactor = Object.fromEntries(D.SEASONS.map((s) => [s, avgRev[s] > 0 ? safeSales[s] / avgRev[s] : 1]));
     for (const { rows } of all) for (const row of rows) if (row.rev != null) row.profit = row.rev * safeFactor[row.season] - row.cost;
     if (seed) for (const row of seed.rows) row.profit = row.rev * safeFactor[row.season] - row.cost;
+    // A fresh start's last season leaves the yearly plan's carried crops growing into next year.
+    const lastS = freshStart() ? planOrder()[3] : null;
+    const intoNext = lastS ? (yearlyLayout().carried[planOrder()[0]] || {}) : {};
     const html = all.map(({ sp, rows }) => {
       const year = rows.reduce((a, row) => a + row.profit, 0);
       const body = rows.map((row, ri) => {
@@ -1886,7 +2034,8 @@
           crop = '<span class="hint">empty</span>';
           fert = '';
         } else {
-          const span = cfg.span ? ` <span class="badge" title="Keeps replanting into ${cap(nextSeason(row.season))} instead of stopping at day 28">grows into ${cap(nextSeason(row.season))}</span>` : '';
+          const span = row.season === lastS && intoNext[sp.id] === cfg.cropId ? ` <span class="badge next-year" title="Leave it growing: the yearly plan carries it into ${cap(nextSeason(row.season))}. This year's numbers stop at the end of ${cap(row.season)}">grows into next year</span>`
+            : cfg.span ? ` <span class="badge" title="Keeps replanting into ${cap(nextSeason(row.season))} instead of stopping at day 28">grows into ${cap(nextSeason(row.season))}</span>` : cfg.cut ? ` <span class="badge" title="Could keep growing into ${cap(nextSeason(row.season))}, but the yearly plan puts another crop here then: clear it after day 28">cleared after ${cap(row.season)}</span>` : '';
           crop = `${chainName(row)}${span}`;
           fert = esc(fertilizer(cfg.fertilizer).name);
         }
@@ -2614,6 +2763,18 @@
     $('#autoSelfFund').checked = a.selfFund;
     $('#autoCarry').checked = a.carry;
     $('#autoCarry').disabled = !a.selfFund;
+    $('#autoSyncAsap').checked = a.syncAsap;
+    const syncLine = $('#syncStatus');
+    syncLine.hidden = !(a.syncAsap && syncInfo && st.mode === 'fresh');
+    if (!syncLine.hidden) {
+      const seq = planOrder();
+      const i = syncInfo.from;
+      const why = i > 0 && syncInfo.why[seq[i - 1]] ? `; ${cap(seq[i - 1])} can't because ${syncReason(seq[i - 1], syncInfo.why[seq[i - 1]])}` : '';
+      syncLine.classList.toggle('neg', i >= 4);
+      syncLine.textContent = i >= 4 ? `Doesn't match the yearly plan in the first year${why}.`
+        : i === 0 ? `Matches the yearly plan from the start (${cap(seq[0])} day ${st.day}).`
+        : `Matches the yearly plan from ${cap(seq[i])}${why}.`;
+    }
     $('#autoNotes').innerHTML = planNotes.map((m) => `<p>${esc(m)}</p>`).join('');
     $('#autoNotes').hidden = !planNotes.length;
   }
@@ -2621,10 +2782,13 @@
   // Plans every sprinkler from the farm settings. Called on every change that affects the plan;
   // notes about what couldn't be fitted are shown in the Auto-plan card.
   let planNotes = [];
+  let syncInfo = null; // fresh start: { from: index in planOrder() it matches the yearly plan from, why }
   function replan() {
-    for (const sp of state.farm.sprinklers) if (sp.off) for (const s of D.SEASONS) Object.assign(sp.seasons[s], { cropId: '', fillerId: '', starters: [], span: false });
+    for (const sp of state.farm.sprinklers) if (sp.off) for (const s of D.SEASONS) Object.assign(sp.seasons[s], { cropId: '', fillerId: '', starters: [], span: false, cut: false });
     if (!activeSps().length) { planNotes = []; return; }
-    const { skipped, short, poor, end, adjusted, profitFirst, held } = planFunded();
+    const res = planFunded();
+    const { skipped, short, poor, end, adjusted, profitFirst, held } = res;
+    syncInfo = freshStart() ? { from: syncFrom(res), why: res.syncWhy || {} } : null;
   const sps = activeSps();
   const list = (pick) => D.SEASONS.map((s) => [s, pick(s)]).filter(([, v]) => v.length).map(([s, v]) => `${cap(s)}: ${v.join(', ')}`).join('; ');
   const fmt = (xs) => [...new Set(xs.map((x) => `${x.name} (${x.what})`))];
@@ -2693,6 +2857,11 @@
   if (freshStart() && state.farm.auto.selfFund && end < -0.5) {
     msgs.push(`Not enough gold to reach the yearly cadence in the first year: short by about ${money(-end)} for the yearly plan's ${cap(state.farm.start.season)}.`);
   }
+  if (syncInfo && syncInfo.from >= 4) {
+    const seq = planOrder();
+    const last = seq[3];
+    msgs.push(`Not on the yearly schedule by next year: ${cap(last)} can't be planted like the yearly plan (Running for years)${syncInfo.why[last] ? ` because ${syncReason(last, syncInfo.why[last])}` : ''}, so next ${cap(seq[0])} won't carry straight on.`);
+  }
   if (never) msgs.push(`Can't reach with your seed upgrade and fertilizer (no chance of that quality, or no harvest when started that season): ${never}.`);
   planNotes = msgs;
   }
@@ -2751,6 +2920,7 @@
     onChange('#autoYearlyBreakEven', (el) => { farm().auto.yearlyBreakEven = el.checked; });
     onChange('#autoYearlySavings', (el) => { farm().auto.yearlySavings = el.checked; });
     onChange('#autoCarry', (el) => { farm().auto.carry = el.checked; });
+    onChange('#autoSyncAsap', (el) => { farm().auto.syncAsap = el.checked; });
     onChange('#startMode', (el) => { farm().start.mode = el.value; });
     onChange('#startSeason', (el) => { farm().start.season = el.value; });
     onChange('#startDay', (el) => { farm().start.day = clampInt(el.value, 1, D.SEASON_DAYS, 1); });

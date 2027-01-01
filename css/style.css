@@ -227,6 +227,7 @@ html[data-theme="dark"] .g-ahead { background: #2e2716; }
 .m-group { margin: 6px 0 4px; font-size: 14px; }
 td.thin { color: #c77700; }
 .hint.neg { color: #c0392b; }
+.checks > .sync-status { flex-basis: 100%; margin: 0; }
 fieldset.auto-plan input#startGold { width: 12ch; }
 table.data tr.proc-first td { border-top: 2px solid var(--line); }
 table.data.odds tr.group-start td { border-top: 2px solid var(--line); }

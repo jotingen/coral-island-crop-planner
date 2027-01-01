@@ -637,7 +637,7 @@
         check('fresh Summer start: every season pays for the next and no sprinkler is empty', firstThree().length === 3 && firstThree().every((x) => x >= 0)
           && !doc.querySelector('.fund-short') && noEmpty(), firstThree().join() + notes());
         $('#autoCarry').checked = true; fire($('#autoCarry'), 'change');
-        const winter = cropsIn('winter').filter(Boolean);
+        const winter = grownIn('winter');
         check('with savings carried, every season still pays for the next one on its own', firstThree().every((x) => x >= 0) && noEmpty()
           && !doc.querySelector('.fund-short, tr.fund-saved td.neg') && ['snowdrop', 'tea-leaf'].every((c) => winter.includes(c)), `${firstThree().join()} ${winter.join()} ${notes()}`);
         $('#autoFillAll').checked = false; fire($('#autoFillAll'), 'change');
@@ -647,6 +647,46 @@
         setGrp(0, 'type', grp[0]); setGrp(0, 'cols', grp[1]); setGrp(0, 'rows', grp[2]);
         set('#setRank', before.rank); set('#startSeason', before.season); set('#startGold', before.gold); set('#autoGoal', before.goal);
         $('#autoCover').checked = before.cover; fire($('#autoCover'), 'change');
+      }
+      {
+        // The first year works toward the yearly plan: its last season is planted like Running for years
+        // (with the same funding rule), and "as soon as possible" matches it from earlier, saying from when.
+        const season0 = $('#startSeason').value;
+        set('#startSeason', 'fall');
+        const order = ['fall', 'winter', 'spring', 'summer'];
+        const layout = (s) => [...doc.querySelectorAll('#farmList .sprinkler')].map((b) => {
+          const tr = b.querySelector(`tr[data-season="${s}"]`);
+          return tr && tr.classList.contains('start') ? `${tr.dataset.crop}:${tr.dataset.starters}` : '';
+        }).join('|');
+        const fresh = Object.fromEntries(order.map((s) => [s, layout(s)]));
+        const freshNotes = notes();
+        const ybe = $('#autoYearlyBreakEven').checked, ys = $('#autoYearlySavings').checked;
+        $('#startMode').value = 'running'; fire($('#startMode'), 'change');
+        $('#autoYearlyBreakEven').checked = true; fire($('#autoYearlyBreakEven'), 'change');
+        $('#autoYearlySavings').checked = $('#autoCarry').checked; fire($('#autoYearlySavings'), 'change');
+        const yearly = Object.fromEntries(order.map((s) => [s, layout(s)]));
+        // Sprinklers whose Fall crop the yearly plan carries on from Summer (across the fresh start's year end).
+        const spIdx = (sel) => [...doc.querySelectorAll('#farmList .sprinkler')].map((b, i) => (b.querySelector(sel) ? i : -1)).filter((i) => i >= 0).join();
+        const carryFall = spIdx('tr[data-season="fall"] .cont');
+        $('#autoYearlySavings').checked = ys; fire($('#autoYearlySavings'), 'change');
+        $('#autoYearlyBreakEven').checked = ybe; fire($('#autoYearlyBreakEven'), 'change');
+        $('#startMode').value = 'fresh'; fire($('#startMode'), 'change');
+        check('fresh start ends its first year on the yearly plan', fresh.summer === yearly.summer && /\w/.test(fresh.summer) && !/Not on the yearly schedule/.test(freshNotes),
+          `${fresh.summer} vs ${yearly.summer} ${freshNotes}`);
+        const nextYear = spIdx('tr[data-season="summer"] .badge.next-year');
+        check('year end: crops the yearly plan carries from Summer into Fall are left growing into next year, not cleared',
+          carryFall !== '' && nextYear === carryFall && !doc.querySelector('tr[data-season="summer"] .badge[title*="clear it"]'), `yearly ${carryFall} fresh ${nextYear}`);
+        check('sync status line hidden until asked for', $('#syncStatus').hidden, $('#syncStatus').textContent);
+        $('#autoSyncAsap').checked = true; fire($('#autoSyncAsap'), 'change');
+        const line = $('#syncStatus').textContent;
+        const from = (line.match(/Matches the yearly plan from (?:the start|(\w+))/) || [])[1];
+        const i = from ? order.indexOf(from.toLowerCase()) : /from the start/.test(line) ? 0 : -1;
+        const asap = Object.fromEntries(order.map((s) => [s, layout(s)]));
+        check('as soon as possible: status line says from when, and every season from then matches the yearly plan', !$('#syncStatus').hidden && i >= 0 && i < 3
+          && order.slice(i).every((s) => asap[s] === yearly[s]), `${line} ${order.map((s) => `${s}: ${asap[s] === yearly[s]}`).join(', ')}`);
+        check('sync setting is saved', JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).farm.auto.syncAsap === true, '');
+        $('#autoSyncAsap').checked = false; fire($('#autoSyncAsap'), 'change');
+        set('#startSeason', season0);
       }
       $('#autoCarry').checked = false; fire($('#autoCarry'), 'change');
       $('#autoSelfFund').checked = false; fire($('#autoSelfFund'), 'change');
