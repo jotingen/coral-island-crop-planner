@@ -51,7 +51,7 @@
       name: 'My farm',
       settings: { rank: 'B', seedUpgrade: 'silver', seedlingUpgrade: 'bronze', saplingUpgrade: 'basic', replant: true, reapplyFertilizer: true, qualitySkill: false, doubleCrop: false, cropPrice: false, refills: 1 },
       process: { quality: 'all', sort: 'pct', bestOnly: false, hideSeasons: [], hideCrops: [], hideMachines: [] },
-      greenhouse: { goal: 'gold', sprinkler: 'III', fill: 'best', stagger: true, kinds: { crop: true, fruit: true, tree: true }, exclude: [], supply: [], showLocked: false },
+      greenhouse: { goal: 'gold', sprinkler: 'III', fill: 'best', stagger: true, treesFirst: false, symmetryX: false, symmetryY: false, kinds: { crop: true, fruit: true, tree: true }, exclude: [], supply: [], showLocked: false },
       offerings: { done: [] },
       farm: { groups: [defaultGroup('III', 5, 3)], sprinklers: [], auto: defaultAuto(), start: defaultStart(), shop: defaultShop(), fruit: defaultFruit(),
         produceSales: Object.fromEntries(D.QUALITY_TIERS.map(({ id }) => [id, id === 'osmium' ? 'best' : 'raw'])),
@@ -201,6 +201,9 @@
     if (D.SPRINKLERS.some((x) => x.id === rg.sprinkler)) s.greenhouse.sprinkler = rg.sprinkler;
     if (rg.fill === 'best' || rg.fill === 'none' || ghCropById(rg.fill)) s.greenhouse.fill = rg.fill;
     if (typeof rg.stagger === 'boolean') s.greenhouse.stagger = rg.stagger;
+    s.greenhouse.treesFirst = rg.treesFirst === true;
+    s.greenhouse.symmetryX = typeof rg.symmetryX === 'boolean' ? rg.symmetryX : rg.symmetry === true;
+    s.greenhouse.symmetryY = typeof rg.symmetryY === 'boolean' ? rg.symmetryY : rg.symmetry === true;
     if (rg.kinds && typeof rg.kinds === 'object') GH_KINDS.forEach((k) => { if (typeof rg.kinds[k] === 'boolean') s.greenhouse.kinds[k] = rg.kinds[k]; });
     if (Array.isArray(rg.exclude)) s.greenhouse.exclude = [...new Set(rg.exclude.filter((id) => ghCropById(id)))];
     if (Array.isArray(rg.supply)) s.greenhouse.supply = rg.supply.filter((e) => e && ghCropById(e.id)).slice(0, GH_MAX_SUPPLY)
@@ -3459,18 +3462,22 @@
 
   // Fewest sprinklers that water every greenhouse tile. A sprinkler waters the (2r+1)-wide square around
   // it, so each side needs ceil(14 / (2r+1)) of them (the corners are too far apart to share one):
-  // 4 Sprinkler III, 9 Sprinkler II or 25 Sprinkler I, spread evenly. Rows from `top` down are watered;
-  // the rows above hold fruit trees, which need no water.
+  // 4 Sprinkler III, 9 Sprinkler II or 25 Sprinkler I, spread evenly. Reserved tree bands need no water.
   const GH_SIZE = 14;
-  function ghSprinklers(type, top = 0) {
+  function ghSprinklers(type, top = 0, bottom = GH_SIZE, interplant = false, mirrorX = false, mirrorY = false) {
     const sp = D.SPRINKLERS.find((s) => s.id === type) || D.SPRINKLERS[D.SPRINKLERS.length - 1];
     const r = (Math.sqrt(sp.tiles + 1) - 1) / 2;
     const spread = (len, from) => {
       const n = Math.ceil(len / (2 * r + 1));
       return Array.from({ length: n }, (_, i) => from + (n > 1 ? r + Math.round((i * (len - 1 - 2 * r)) / (n - 1)) : Math.min(r, Math.floor((len - 1) / 2))));
     };
-    const xs = spread(GH_SIZE, 0);
-    return { sp, r, top, at: spread(GH_SIZE - top, top).flatMap((y) => xs.map((x) => [x, y])) };
+    // Keep full square coverage but put sprinkler columns off the tree grid.
+    const mirrored = { I: [1, 3, 5, 8, 10, 12], II: [1, 5, 8, 12], III: [3, 10] }[sp.id];
+    const xs = mirrorX ? mirrored
+      : interplant ? { I: [1, 4, 7, 10, 13], II: [2, 7, 11], III: [4, 10] }[sp.id] : spread(GH_SIZE, 0);
+    const ys = mirrorY && bottom - top === GH_SIZE ? mirrored : spread(mirrorY ? (bottom - top) / 2 : bottom - top, top);
+    if (mirrorY && bottom - top !== GH_SIZE) ys.push(...ys.map((y) => GH_SIZE - 1 - y).reverse());
+    return { sp, r, at: ys.flatMap((y) => xs.map((x) => [x, y])) };
   }
 
   // Fruit trees (wiki "Fruit tree" and "Greenhouse"): a growing tree needs nothing in the 5x5 square around
@@ -3491,29 +3498,105 @@
   // Expected items per plant per day once a crop is growing (Double Crop included).
   const ghRate = (x) => (x.r.itemsPerHarvest * (x.r.yieldMult || 1)) / (x.crop.regrow || x.crop.growth);
 
+  const GH_MIRRORED_TREES = [0, 4, 9, 13];
+  function ghMirrorPattern(mirrorX, mirrorY, width = 1) {
+    const last = GH_SIZE - width;
+    const left = (x) => mirrorX ? Math.min(x, last - x) : x;
+    const front = (y) => mirrorY ? Math.min(y, last - y) : y;
+    // Visit reflected positions together; opposite corners form a half-turn pair.
+    const side = (x, y) => x === left(x) ? (y === front(y) ? 0 : 3) : (y === front(y) ? 2 : 1);
+    const key = ([x, y]) => front(y) * GH_SIZE + left(x);
+    return { key, order: (a, b) => key(a) - key(b) || side(...a) - side(...b) };
+  }
+
+  function ghRepeatPlants(entries, grid, tilePattern, plotPattern) {
+    for (const kind of GH_KINDS) {
+      const group = entries.filter((e) => ghKind(e.x) === kind);
+      if (group.length < 2) continue;
+      const { key, order } = kind === 'fruit' ? plotPattern : tilePattern;
+      const patches = new Map();
+      for (const plant of group.flatMap((e) => e.plants).sort((a, b) => order(a[0], b[0]))) {
+        const id = key(plant[0]);
+        if (!patches.has(id)) patches.set(id, []);
+        patches.get(id).push(plant);
+      }
+      const targets = group.map((e) => e.plants.length);
+      for (const e of group) e.plants = [];
+      const remaining = (i) => targets[i] - group[i].plants.length;
+      const assign = (i, plants) => {
+        group[i].plants.push(...plants);
+        for (const plant of plants) for (const [x, y] of plant) grid[y][x] = group[i].x.crop.id;
+      };
+      let next = 0;
+      const leftovers = [];
+      // Fill the most complete repeats first so isolated tiles don't consume their crop quota.
+      for (const patch of [...patches.values()].sort((a, b) => b.length - a.length)) {
+        let i = next;
+        while (remaining(i) < patch.length) {
+          i = (i + 1) % group.length;
+          if (i === next) break;
+        }
+        if (remaining(i) < patch.length) leftovers.push(...patch);
+        else {
+          assign(i, patch);
+          next = (i + 1) % group.length;
+        }
+      }
+      let start = 0;
+      for (let i = 0; i < group.length; i++) {
+        const end = start + remaining(i);
+        assign(i, leftovers.slice(start, end));
+        start = end;
+      }
+    }
+  }
+
   // One layout with `k` rows of trees. Fruit plants take whole free 2x2 blocks; other crops take free
   // tiles. Blocks are filled two rows at a time, snaking left and right, so each crop forms one patch.
   // `req` items (trees, then fruit plants, then crops) come first, then `fill`:
   // best (the best allowed tree in the free tree spots, the best allowed watered crop elsewhere, and the
   // best single-tile crop in the gaps fruit plants can't use), item (one crop), even (one of each allowed
   // crop in turn until nothing more fits) or none.
-  function ghLayout(k, req, fill, allowed, wet) {
+  function ghLayout(k, req, fill, allowed, wet, fillsTrees, treeReq, mirrorX = false, mirrorY = false) {
     const gh = state.greenhouse;
-    const top = Math.min(GH_SIZE, GH_TREE_GAP * k);
-    const sprk = ghSprinklers(gh.sprinkler, wet ? top : GH_SIZE);
-    const grid = Array.from({ length: GH_SIZE }, (_, y) => Array(GH_SIZE).fill(y < top ? '.' : null));
+    const symmetric = mirrorX || mirrorY;
+    const interplant = gh.treesFirst && k > 0;
+    const treeRows = Array.from({ length: mirrorY ? k / 2 : k }, (_, r) =>
+      mirrorY && interplant ? GH_MIRRORED_TREES[r] : r * GH_TREE_GAP);
+    if (mirrorY) treeRows.push(...treeRows.map((y) => GH_SIZE - 1 - y));
+    const top = interplant ? 0 : Math.min(GH_SIZE, GH_TREE_GAP * (mirrorY ? k / 2 : k));
+    const bottom = mirrorY ? GH_SIZE - top : GH_SIZE;
+    const sprk = ghSprinklers(gh.sprinkler, top, wet ? bottom : top, interplant, mirrorX, mirrorY);
+    const grid = Array.from({ length: GH_SIZE }, (_, y) => Array(GH_SIZE).fill(y < top || y >= bottom ? '.' : null));
     for (const [x, y] of sprk.at) grid[y][x] = '*';
-    const slots = [];
-    for (let r = 0; r < k; r++) for (let c = 0; c < GH_TREE_ROW; c++) slots.push([c * GH_TREE_GAP, r * GH_TREE_GAP]);
+    // Four tree columns can mirror exactly on an even-width floor; five cannot.
+    const treeCols = mirrorX ? GH_MIRRORED_TREES : Array.from({ length: GH_TREE_ROW }, (_, c) => c * GH_TREE_GAP);
+    const slots = treeRows.flatMap((y) => treeCols.map((x) => [x, y]));
+    const tilePattern = ghMirrorPattern(mirrorX, mirrorY);
+    const plotPattern = ghMirrorPattern(mirrorX, mirrorY, 2);
+    if (symmetric) slots.sort(tilePattern.order);
+    if (interplant) {
+      if (!fillsTrees) slots.splice(treeReq);
+      for (const [x, y] of slots) grid[y][x] = '.';
+    }
     const half = GH_SIZE / 2;
     const blocks = [];
-    for (let by = top, row = 0; by < GH_SIZE; by += 2, row++) {
+    for (let by = top, row = 0; by < bottom; by += 2, row++) {
       for (let i = 0; i < half; i++) {
         const bx = row % 2 ? half - 1 - i : i;
-        blocks.push([[0, 0], [1, 0], [0, 1], [1, 1]].map(([dx, dy]) => [bx * 2 + dx, by + dy]).filter(([, y]) => y < GH_SIZE));
+        blocks.push([[0, 0], [1, 0], [0, 1], [1, 1]].map(([dx, dy]) => [bx * 2 + dx, by + dy]).filter(([, y]) => y < bottom));
       }
     }
     const free = ([x, y]) => grid[y][x] === null;
+    const tiles = blocks.flat();
+    if (symmetric) {
+      tiles.sort(tilePattern.order);
+      blocks.sort((a, b) => plotPattern.order(a[0], b[0]));
+    }
+    const shiftedBlocks = interplant ? Array.from({ length: GH_SIZE - 1 }, (_, y) =>
+      Array.from({ length: GH_SIZE - 1 }, (_, x) => [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]])).flat() : [];
+    if (symmetric) shiftedBlocks.sort((a, b) => plotPattern.order(a[0], b[0]));
+    const fruitBlocks = blocks.concat(shiftedBlocks);
     const entries = new Map();
     const entry = (x) => { if (!entries.has(x)) entries.set(x, { x, plants: [], target: null }); return entries.get(x); };
     const placeOne = (x) => {
@@ -3526,15 +3609,12 @@
       }
       if (!wet) return false;
       const big = ghBig(x);
-      for (const b of blocks) {
-        if (big) {
-          if (b.length === 4 && b.every(free)) { b.forEach(([tx, ty]) => { grid[ty][tx] = x.crop.id; }); entry(x).plants.push(b); return true; }
-        } else {
-          const t = b.find(free);
-          if (t) { grid[t[1]][t[0]] = x.crop.id; entry(x).plants.push([t]); return true; }
-        }
-      }
-      return false;
+      const t = big ? null : tiles.find(free);
+      const plot = big ? fruitBlocks.find((b) => b.length === 4 && b.every(free)) : t && [t];
+      if (!plot) return false;
+      for (const [tx, ty] of plot) grid[ty][tx] = x.crop.id;
+      entry(x).plants.push(plot);
+      return true;
     };
     const placeMany = (x, n) => { let got = 0; while (got < n && placeOne(x)) got++; return got; };
     const order = (x) => (x.tree ? 0 : ghBig(x) ? 1 : 2);
@@ -3563,19 +3643,40 @@
       }
     }
     const list = [...entries.values()].filter((e) => e.plants.length);
+    if (symmetric) ghRepeatPlants(list, grid, tilePattern, plotPattern);
+    const wait = interplant ? Math.max(0, ...list.filter((e) => e.x.tree).map((e) => e.x.crop.growth)) : 0;
     for (const e of list) {
       const n = e.plants.length;
       const days = gh.stagger && !e.x.tree ? Math.min(n, e.x.crop.regrow || e.x.crop.growth) : 1;
       e.days = days;
-      e.plantDay = e.plants.map((_, i) => Math.floor((i * days) / n) + 1);
+      e.plantDay = e.plants.map((_, i) => Math.floor((i * days) / n) + 1 + (e.x.tree ? 0 : wait));
       e.tiles = n * (e.x.tree ? 1 : e.x.crop.plotTiles || 1);
       e.perSeason = n * ghRate(e.x) * D.SEASON_DAYS;
       e.gold = e.x.later * e.tiles;
     }
     const trees = list.filter((e) => e.x.tree).reduce((t, e) => t + e.plants.length, 0);
     const used = list.reduce((t, e) => t + (e.x.tree ? 0 : e.tiles), 0);
-    return { k, top, sprk, grid, entries: list, short, trees, used, gold: list.reduce((t, e) => t + e.gold, 0),
-      count: (x) => (entries.has(x) ? entries.get(x).plants.length : 0), soil: (GH_SIZE - top) * GH_SIZE - sprk.at.length };
+    return { top, bottom, sprk, grid, entries: list, short, trees, used, wait, gold: list.reduce((t, e) => t + e.gold, 0),
+      count: (x) => (entries.has(x) ? entries.get(x).plants.length : 0), soil: (bottom - top) * GH_SIZE - sprk.at.length - (interplant ? trees : 0) };
+  }
+
+  function ghAsymmetry(plan) {
+    const features = new Set(['*', ...plan.entries.filter((e) => e.x.tree).map((e) => e.x.crop.id)]);
+    const cell = (x, y) => {
+      const value = plan.grid[y][x];
+      return value === '.' && y >= plan.top && y < plan.bottom ? null : value;
+    };
+    const diff = (a, b) => a === b ? 0 : features.has(a) !== features.has(b) || a === '*' || b === '*' ? 4 : 1;
+    let across = 0, along = 0, turn = 0;
+    for (let y = 0; y < GH_SIZE; y++) for (let x = 0; x < GH_SIZE; x++) {
+      const a = cell(x, y);
+      if (x < GH_SIZE / 2) across += diff(a, cell(GH_SIZE - 1 - x, y));
+      if (y < GH_SIZE / 2) {
+        along += diff(a, cell(x, GH_SIZE - 1 - y));
+        turn += diff(a, cell(GH_SIZE - 1 - x, GH_SIZE - 1 - y));
+      }
+    }
+    return { across, along, turn };
   }
 
   // Works out what to ask the layout for from the goal, then tries each number of tree rows and keeps the
@@ -3607,9 +3708,50 @@
     const scarce = (L) => (gh.goal === 'even' && allowed.length ? Math.min(...allowed.map((x) => L.count(x))) : 0);
     let best = null;
     for (let k = kMin; k <= kMax; k++) {
-      const L = ghLayout(k, req, fill, allowed, wet);
+      const L = ghLayout(k, req, fill, allowed, wet, fillsTrees, treeReq);
       if (!best || (missing(L) !== missing(best) ? missing(L) < missing(best) : scarce(L) !== scarce(best) ? scarce(L) > scarce(best) : L.gold > best.gold + 1e-6)) best = L;
     }
+    let symmetryNote = '';
+    let symmetryWarning = false;
+    const { symmetryX, symmetryY } = gh;
+    if (symmetryX || symmetryY) {
+      const baseline = best;
+      let imbalance = ghAsymmetry(best);
+      const score = ({ across, along, turn }) => symmetryX && symmetryY
+        ? across + along + Math.max(across, along) + turn / 2 : symmetryX ? across : along;
+      let bestScore = score(imbalance);
+      const shortByCrop = new Map(baseline.short.map(({ x, want, got }) => [x, want - got]));
+      const modes = symmetryX && symmetryY ? [[true, true], [true, false], [false, true]] : [[symmetryX, symmetryY]];
+      for (const [mirrorX, mirrorY] of modes) {
+        const columns = mirrorX ? GH_MIRRORED_TREES.length : GH_TREE_ROW;
+        const step = mirrorY ? 2 : 1;
+        const rows = GH_TREE_ROWS - GH_TREE_ROWS % step;
+        const first = Math.min(rows, step * Math.ceil(treeReq / (columns * step)));
+        for (let k = first; k <= (fillsTrees ? rows : first); k += step) {
+          const L = ghLayout(k, req, fill, allowed, wet, fillsTrees, treeReq, mirrorX, mirrorY);
+          if ((baseline.trees && !L.trees) || (baseline.used && !L.used) || scarce(L) < scarce(baseline)
+            || L.short.some(({ x, want, got }) => want - got > (shortByCrop.get(x) || 0))) continue;
+          const candidate = ghAsymmetry(L);
+          const candidateScore = score(candidate);
+          if (candidateScore < bestScore || (candidateScore === bestScore && L.gold > best.gold + 1e-6)) {
+            best = L;
+            imbalance = candidate;
+            bestScore = candidateScore;
+          }
+        }
+      }
+      const symmetryCost = baseline.gold - best.gold;
+      symmetryWarning = symmetryCost > Math.abs(baseline.gold) * 0.05;
+      const description = !imbalance.across && !imbalance.along ? 'Mirrored left-right and front-back.'
+        : !imbalance.across ? 'Mirrored left-right.' : !imbalance.along ? 'Mirrored front-back.'
+          : !imbalance.turn ? 'Symmetric under a half turn.' : 'Using a more balanced layout.';
+      symmetryNote = best === baseline ? (!bestScore ? description : 'Kept the standard layout: no more balanced layout met the planting goals.')
+        : symmetryWarning
+          ? `${description} Symmetry costs ${money(symmetryCost)}g per year${baseline.gold ? ` (${(100 * symmetryCost / Math.abs(baseline.gold)).toFixed(1)}% less projected profit)` : ''} compared with the standard layout.`
+          : description;
+    }
+    best.symmetryNote = symmetryNote;
+    best.symmetryWarning = symmetryWarning;
     for (const s of best.short) {
       const unit = s.x.tree ? 'tree' : ghBig(s.x) ? 'plant' : 'tile';
       notes.push(`Not enough room for ${s.x.crop.name}: it needs ${s.want} ${unit}${s.want === 1 ? '' : 's'} and gets ${s.got}.`);
@@ -3620,9 +3762,9 @@
   }
 
   function ghDiagram(plan) {
-    const { sprk, entries, top } = plan;
+    const { sprk, entries, top, bottom } = plan;
     const cells = [];
-    for (let y = 0; y < GH_SIZE; y++) for (let x = 0; x < GH_SIZE; x++) cells.push(`<rect class="${y < top ? 'gh-clear' : 'gh-soil'}" x="${x}" y="${y}" width="1" height="1"/>`);
+    for (let y = 0; y < GH_SIZE; y++) for (let x = 0; x < GH_SIZE; x++) cells.push(`<rect class="${y < top || y >= bottom ? 'gh-clear' : 'gh-soil'}" x="${x}" y="${y}" width="1" height="1"/>`);
     const plants = entries.flatMap((e) => e.plants.map((tiles, i) => {
       const xs = tiles.map((t) => t[0]);
       const ys = tiles.map((t) => t[1]);
@@ -3635,11 +3777,11 @@
         return `<g class="gh-plant gh-tree" data-crop="${esc(e.x.crop.id)}" data-x="${x}" data-y="${y}"><title>${esc(e.x.crop.name)} tree (no water; nothing within 2 tiles while it grows)</title>
           <circle cx="${x + 0.5}" cy="${y + 0.5}" r="0.62" fill="hsl(${cropHue(e.x.crop.id)} 45% 52%)"/></g>`;
       }
-      return `<g class="gh-plant" data-crop="${esc(e.x.crop.id)}" data-day="${day}"><title>${esc(e.x.crop.name)}${e.days > 1 ? `, plant on day ${day}` : ''}</title>
+      return `<g class="gh-plant" data-crop="${esc(e.x.crop.id)}" data-day="${day}"><title>${esc(e.x.crop.name)}${e.days > 1 || day > 1 ? `, plant on day ${day}` : ''}</title>
         <rect x="${x + 0.05}" y="${y + 0.05}" width="${w - 0.1}" height="${h - 0.1}" rx="${w > 1 ? 0.35 : 0.15}" fill="hsl(${cropHue(e.x.crop.id)} 55% 72%)"/>${e.days > 1 ? `<text x="${x + w / 2}" y="${y + h / 2 + 0.16}">${day}</text>` : ''}</g>`;
     }));
     const r = sprk.r;
-    const cover = sprk.at.map(([x, y]) => `<rect class="gh-cover" x="${Math.max(0, x - r)}" y="${Math.max(top, y - r)}" width="${Math.min(GH_SIZE, x + r + 1) - Math.max(0, x - r)}" height="${Math.min(GH_SIZE, y + r + 1) - Math.max(top, y - r)}"/>`);
+    const cover = sprk.at.map(([x, y]) => `<rect class="gh-cover" x="${Math.max(0, x - r)}" y="${Math.max(top, y - r)}" width="${Math.min(GH_SIZE, x + r + 1) - Math.max(0, x - r)}" height="${Math.min(bottom, y + r + 1) - Math.max(top, y - r)}"/>`);
     const sprinklers = sprk.at.map(([x, y]) => `<g class="gh-sprinkler" data-x="${x}" data-y="${y}"><title>${esc(sprk.sp.name)}</title><rect x="${x}" y="${y}" width="1" height="1"/><circle cx="${x + 0.5}" cy="${y + 0.5}" r="0.28"/></g>`);
     return `<svg id="ghMap" class="gh-map" viewBox="-0.2 -0.2 ${GH_SIZE + 0.4} ${GH_SIZE + 0.4}" role="img" aria-label="Greenhouse layout: ${GH_SIZE} by ${GH_SIZE} tiles with ${sprk.at.length} sprinklers">
       <rect class="gh-frame" x="-0.2" y="-0.2" width="${GH_SIZE + 0.4}" height="${GH_SIZE + 0.4}" rx="0.3"/>${cells.join('')}${plants.join('')}${cover.join('')}${sprinklers.join('')}</svg>`;
@@ -3658,7 +3800,8 @@
       const tilesCell = e.x.tree ? `${n} <span class="hint">tree${n === 1 ? '' : 's'}</span>`
         : `${e.tiles}${plot > 1 ? ` <span class="hint">(${n} plant${n === 1 ? '' : 's'})</span>` : ''}`;
       const perDay = Math.ceil(n / e.days);
-      const how = e.x.tree ? 'Plant on day 1' : e.days > 1 ? `About ${perDay} ${plot > 1 ? 'plant' : 'tile'}${perDay > 1 ? 's' : ''} a day on days 1–${e.days}` : 'All on day 1';
+      const firstDay = e.plantDay[0];
+      const how = e.x.tree ? 'Plant on day 1' : e.days > 1 ? `About ${perDay} ${plot > 1 ? 'plant' : 'tile'}${perDay > 1 ? 's' : ''} a day on days ${firstDay}–${firstDay + e.days - 1}` : `All on day ${firstDay}`;
       const then = e.x.tree ? `fruits from day ${crop.growth + 1}, then every ${crop.regrow} days all year; no water or fertilizer`
         : crop.regrow ? `harvest every ${crop.regrow} days, for good` : `replant each harvest (every ${crop.growth} days)`;
       const target = e.target != null ? `<div class="hint">wanted ${fmt(e.target)}</div>` : '';
@@ -3669,10 +3812,14 @@
     }).join('');
     const notes = plan.notes.concat(empty > 0 ? [`${empty} tile${empty > 1 ? 's are' : ' is'} left empty${plan.noSingle && plan.used ? ' (too small for a 2×2 fruit plant; allow a crop to use them)' : ''}.`] : []);
     const water = plan.sprk.at.length
-      ? `${plan.sprk.at.length} ${esc(plan.sprk.sp.name)} water all ${plan.soil} soil tiles that need it (the fewest that cover every tile).`
+      ? `${plan.sprk.at.length} ${esc(plan.sprk.sp.name)} cover all ${plan.soil} plantable soil tiles.`
       : plan.top < GH_SIZE ? 'Nothing planned needs water, so no sprinklers.' : '';
-    const treeNote = plan.trees ? ` The ${plan.trees} fruit tree${plan.trees > 1 ? 's' : ''} take the top ${plan.top} rows: nothing may stand within 2 tiles of a growing tree, though trees' squares may overlap, so they stand 3 tiles apart. Trees need no water.` : '';
+    const treeBands = plan.bottom < GH_SIZE ? `the first and last ${plan.top} rows` : `the top ${plan.top} rows`;
+    const treeNote = plan.wait
+      ? ` Plant the ${plan.trees} fruit tree${plan.trees === 1 ? '' : 's'} on day 1. Keep the area within 2 tiles of each sapling clear until the trees mature.${plan.sprk.at.length ? ` Then install sprinklers and plant in the gaps from day ${plan.wait + 1}. The layout shows the finished greenhouse.` : ''}`
+      : plan.trees ? ` The ${plan.trees} fruit tree${plan.trees > 1 ? 's' : ''} occupy ${treeBands}: nothing may stand within 2 tiles of a growing tree, though trees' squares may overlap, so they stand at least 3 tiles apart. Trees need no water.` : '';
     $('#ghPlan').innerHTML = `<p class="hint gh-summary">${water}${treeNote} Planned: <b>${money(plan.gold)}g</b> a year once everything is growing.</p>
+      ${plan.symmetryNote ? `<p class="hint${plan.symmetryWarning ? ' neg' : ''} gh-symmetry-note">${plan.symmetryNote}</p>` : ''}
       ${notes.map((n) => `<p class="hint neg">${esc(n)}</p>`).join('')}
       <div class="gh-layout">${ghDiagram(plan)}
         <div class="table-wrap"><table id="ghPlanTable" class="data"><thead><tr><th class="left">Crop</th><th>Tiles</th><th class="left">Planting</th>
@@ -3708,6 +3855,9 @@
       .concat(all.filter((x) => !x.locked).sort((a, b) => a.crop.name.localeCompare(b.crop.name)).map((x) => [x.crop.id, ghLabel(x)])), gh.fill);
     $('#ghFillWrap').hidden = gh.goal !== 'supply';
     $('#ghStagger').checked = gh.stagger;
+    $('#ghTreesFirst').checked = gh.treesFirst;
+    $('#ghSymmetryX').checked = gh.symmetryX;
+    $('#ghSymmetryY').checked = gh.symmetryY;
     $('#ghShowLocked').checked = gh.showLocked;
     document.querySelectorAll('#tab-greenhouse [data-gh-kind]').forEach((el) => { el.checked = gh.kinds[el.dataset.ghKind]; });
     renderGhSupply(all);
@@ -3741,6 +3891,9 @@
       else if (t.id === 'ghSprinkler') gh().sprinkler = t.value;
       else if (t.id === 'ghFill') gh().fill = t.value;
       else if (t.id === 'ghStagger') gh().stagger = t.checked;
+      else if (t.id === 'ghTreesFirst') gh().treesFirst = t.checked;
+      else if (t.id === 'ghSymmetryX') gh().symmetryX = t.checked;
+      else if (t.id === 'ghSymmetryY') gh().symmetryY = t.checked;
       else if (t.id === 'ghShowLocked') gh().showLocked = t.checked;
       else if (t.dataset.ghKind) gh().kinds[t.dataset.ghKind] = t.checked;
       else if (t.dataset.ghAllow) {

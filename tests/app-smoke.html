@@ -1165,6 +1165,36 @@
         check('Most gold fills the greenhouse with the best crop', planRows[0]?.dataset.crop === best
           && planRows.reduce((t, tr) => t + Number(tr.cells[1].textContent.split(' ')[0]), 0) === 192 && $('#ghSupply').hidden, planRows.map((tr) => tr.textContent).join('|'));
         check('staggered plantings number the planting days', doc.querySelectorAll('#ghMap .gh-plant text').length > 0, '');
+        const toggleSymmetry = (axis, on) => { const el = $(`#ghSymmetry${axis}`); el.checked = on; fire(el, 'change'); };
+        const toggleBothAxes = (on) => { toggleSymmetry('X', on); toggleSymmetry('Y', on); };
+        const ghGold = () => Number($('#ghPlan .gh-summary b').textContent.replace(/[^\d]/g, ''));
+        setSel('#ghSprinkler', 'II');
+        const regularGold = ghGold();
+        const mirrored = (selector, reflect) => {
+          const coords = [...doc.querySelectorAll(`#ghMap ${selector}`)].map((g) => [+g.dataset.x, +g.dataset.y]);
+          return coords.length > 0 && coords.every((p) => {
+            const [x, y] = reflect(...p);
+            return coords.some(([rx, ry]) => rx === x && ry === y);
+          });
+        };
+        const leftRight = (s) => mirrored(s, (x, y) => [13 - x, y]);
+        const frontBack = (s) => mirrored(s, (x, y) => [x, 13 - y]);
+        const bothAxes = (s) => leftRight(s) && frontBack(s);
+        toggleSymmetry('X', true);
+        check('horizontal-only symmetry mirrors left-right with no extra vertical mirroring',
+          leftRight('.gh-sprinkler') && !frontBack('.gh-sprinkler') && covered(2) === 12, covered(2));
+        toggleSymmetry('X', false);
+        toggleSymmetry('Y', true);
+        const symmetry = JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).greenhouse;
+        check('vertical-only symmetry mirrors front-back and saves both preferences independently',
+          frontBack('.gh-sprinkler') && !leftRight('.gh-sprinkler') && covered(2) === 12
+          && symmetry.symmetryX === false && symmetry.symmetryY === true, covered(2));
+        toggleSymmetry('X', true);
+        check('symmetry mirrors sprinklers on both axes without losing coverage or more than 5% of profit',
+          bothAxes('.gh-sprinkler') && covered(2) === 16 && ghGold() >= regularGold * 0.95 && !$('#ghPlan .gh-symmetry-note.neg'), covered(2));
+        toggleBothAxes(false);
+        check('turning off both axes restores the standard sprinkler layout', covered(2) === 9 && ghGold() === regularGold, covered(2));
+        setSel('#ghSprinkler', 'III');
         $('#ghStagger').checked = false; fire($('#ghStagger'), 'change');
         check('without staggering everything is planted on day 1', doc.querySelectorAll('#ghMap .gh-plant text').length === 0
           && [...doc.querySelectorAll('#ghMap .gh-plant')].every((g) => g.dataset.day === '1'), '');
@@ -1186,6 +1216,33 @@
           check('at least one of each grows every allowed tree and fruit plant and no crops', trees.concat(fruits).every((id) => planned().includes(id))
             && planned().every((id) => trees.includes(id) || fruits.includes(id)), planned().join());
           check('fruit trees stand 3 tiles apart, clear of sprinklers and each other', treeAt().length >= 7 && spaced(), JSON.stringify(treeAt()));
+          $('#ghTreesFirst').checked = true; fire($('#ghTreesFirst'), 'change');
+          for (const [id, r, count] of [['I', 1, 25], ['II', 2, 9], ['III', 4, 4]]) {
+            setSel('#ghSprinkler', id);
+            const treeCells = treeAt();
+            const watered = sps();
+            const occupied = new Set(treeCells.concat(watered).map((xy) => xy.join()));
+            const plants = [...doc.querySelectorAll('#ghMap .gh-plant:not(.gh-tree)')];
+            let besideTree = false;
+            const valid = plants.every((g) => {
+              const rect = g.querySelector('rect');
+              const x = Math.floor(+rect.getAttribute('x')), y = Math.floor(+rect.getAttribute('y'));
+              let fits = +g.dataset.day >= 29 && +rect.getAttribute('width') > 1.5 && +rect.getAttribute('height') > 1.5;
+              for (const [tx, ty] of [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]]) {
+                const key = [tx, ty].join();
+                fits = fits && tx < 14 && ty < 14 && !occupied.has(key);
+                occupied.add(key);
+                besideTree ||= treeCells.some(([sx, sy]) => Math.max(Math.abs(sx - tx), Math.abs(sy - ty)) === 1);
+              }
+              return fits;
+            });
+            check(`Trees-first places watered 2x2 fruit plants beside mature trees with Sprinkler ${id}`,
+              treeCells.length >= trees.length && covered(r) === count && watered.every(([x, y]) => !treeCells.some(([tx, ty]) => x === tx && y === ty))
+              && plants.some((g) => +g.dataset.day === 29) && valid && besideTree, `${treeCells.length} trees, ${plants.length} plants`);
+          }
+          check('trees-first is saved and labels the second phase', /from day 29/.test($('#ghPlan .gh-summary').textContent)
+            && JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).greenhouse.treesFirst === true, '');
+          $('#ghTreesFirst').checked = false; fire($('#ghTreesFirst'), 'change');
           setSel('#ghSprinkler', 'I');
           const band = Math.max(...treeAt().map(([, y]) => y)) + 3;
           let dry = 0;
@@ -1199,7 +1256,23 @@
           kind('fruit', false);
           setSel('#ghGoal', 'gold');
           check('trees alone fill the greenhouse with 25 trees and no sprinklers', treeAt().length === 25 && sps().length === 0 && spaced(), `${treeAt().length} trees, ${sps().length} sprinklers`);
-          kind('crop', true); kind('fruit', true);
+          toggleBothAxes(true);
+          const costNote = $('#ghPlan .gh-symmetry-note.neg')?.textContent || '';
+          check('symmetry mirrors trees on both axes and reports its profit cost',
+            treeAt().length === 16 && bothAxes('.gh-tree') && /36\.0% less projected profit/.test(costNote), costNote);
+          $('#ghTreesFirst').checked = true; fire($('#ghTreesFirst'), 'change');
+          kind('crop', true);
+          const interplanted = [...doc.querySelectorAll('#ghMap .gh-plant:not(.gh-tree)')];
+          const obstacles = new Set(treeAt().concat(sps()).map((xy) => xy.join()));
+          check('trees-first repeats the same tree and sprinkler patterns in every quadrant',
+            treeAt().length === 16 && bothAxes('.gh-tree') && bothAxes('.gh-sprinkler') && covered(4) === 4
+            && interplanted.length === 176 && interplanted.every((g) => {
+              const r = g.querySelector('rect');
+              return +g.dataset.day >= 29 && !obstacles.has(`${Math.floor(+r.getAttribute('x'))},${Math.floor(+r.getAttribute('y'))}`);
+            }), `${treeAt().length} trees, ${interplanted.length} crops`);
+          $('#ghTreesFirst').checked = false; fire($('#ghTreesFirst'), 'change');
+          toggleBothAxes(false);
+          kind('fruit', true);
           const best = $('#ghTable tbody tr:not(.locked)').dataset.crop;
           const use = $(`#ghTable input[data-gh-allow="${best}"]`);
           use.checked = false; fire(use, 'change');
@@ -1218,6 +1291,23 @@
           && doc.querySelectorAll('#ghPlanTable tbody tr').length === 1 && doc.querySelectorAll('#ghMap .gh-plant[data-crop="tomato"]').length === tiles
           && /Off-season|Winter|Spring/.test(tomato.cells[5].textContent), tomato && tomato.textContent);
         check('the greenhouse plan is saved', JSON.parse(w.localStorage.getItem('coralIslandPlanner-smoketest.current')).greenhouse.supply[0].perSeason === 200, '');
+        setSel('#ghSupply [data-gh-qty="0"]', '28');
+        $('#ghAdd').click();
+        setSel('#ghSupply [data-gh-crop="1"]', 'cucumber');
+        setSel('#ghSupply [data-gh-qty="1"]', '36');
+        toggleBothAxes(true);
+        for (const crop of ['tomato', 'cucumber']) {
+          const plants = [...doc.querySelectorAll(`#ghMap .gh-plant[data-crop="${crop}"] rect`)];
+          const positions = new Set(plants.map((r) => `${Math.floor(+r.getAttribute('x'))},${Math.floor(+r.getAttribute('y'))}`));
+          check(`symmetry repeats the ${crop} patch in all four quadrants without changing the requested count`,
+            positions.size === 4 && [...positions].every((cell) => {
+              const [x, y] = cell.split(',').map(Number);
+              return positions.has(`${13 - x},${y}`) && positions.has(`${x},${13 - y}`);
+            }), [...positions].join('; '));
+        }
+        toggleBothAxes(false);
+        $('#ghSupply [data-gh-remove="1"]').click();
+        setSel('#ghSupply [data-gh-qty="0"]', '200');
         setSel('#ghSupply [data-gh-crop="0"]', 'banana');
         check('fruit plants take 2x2 plots', [...doc.querySelectorAll('#ghMap .gh-plant[data-crop="banana"] rect')].every((r) => Number(r.getAttribute('width')) > 1.5), '');
         $('#ghSupply [data-gh-remove="0"]').click();
@@ -1276,7 +1366,9 @@
       const ver = v.version;
       const old = Object.assign({}, v, { name: 'Old farm', fertilizers: { fert1: { cost: 7 }, fert2: { cost: 22 } } }); delete old.version;
       old.farm = { ...v.farm, produceSort: undefined, produceGroupBySeason: undefined, produceView: 'season' };
+      old.greenhouse = { ...v.greenhouse, symmetry: true, symmetryX: undefined, symmetryY: undefined };
       const oldCurrent = Object.assign({}, old, { version: 2, fertilizers: { ...old.fertilizers, fert1: { cost: 3 }, fert3: { cost: 9 } },
+        greenhouse: { ...v.greenhouse, symmetryX: false, symmetryY: true },
         farm: Object.assign({}, v.farm, { auto: Object.assign({}, v.farm.auto, { fertilizer: 'fert3' }) }) });
       const newer = Object.assign({}, v, { name: 'Future farm', version: ver + 1, futureField: 1 });
       w.localStorage.setItem('coralIslandPlanner-smoketest.current', JSON.stringify(oldCurrent));
@@ -1302,6 +1394,9 @@
         && w.document.querySelectorAll('#layFarmArea rect').length === 15, '');
       const ls = (k) => JSON.parse(w.localStorage.getItem(k));
       const up = ls('coralIslandPlanner-smoketest.saves');
+      check('greenhouse restores a single axis and maps old symmetry to both axes',
+        !w.document.querySelector('#ghSymmetryX').checked && w.document.querySelector('#ghSymmetryY').checked
+        && up['Old farm'].state.greenhouse.symmetryX && up['Old farm'].state.greenhouse.symmetryY, '');
       check('old grouped produce view restores grouping with name sort',
         up['Old farm'].state.farm.produceGroupBySeason && up['Old farm'].state.farm.produceSort === 'name', '');
       check('old saves upgraded to the current version', ver >= 2 && up['Old farm'].state.version === ver && up['Old farm'].state.farm.sprinklers.length === v.farm.sprinklers.length
